@@ -87,6 +87,14 @@
         --chrome-line: #d8cbb2;
         --accent: #b4552d;
         --accent-soft: #f3e2d3;
+        /* 底部留白只留 Home 指示條需要的最小間距：獨立全螢幕
+           safe-area 下方 34px 全數疊在導覽標籤下方會空一大截
+           （iPhone 13 Pro 實測），所以安全區在這裡封頂 10px，
+           導覽再加 6px，標籤下方共約 16px、指示條不壓字；
+           在 Muse 外殼裡則照主機底部留白 --bottom-padding
+           全數保留，導覽不被主機底欄遮住。body／內容區／
+           導覽／提示藥丸共用這一個值，間隙算法才一致。 */
+        --bottom-inset: max(min(env(safe-area-inset-bottom, 0px), 10px), var(--bottom-padding, 0px));
       }
       * { box-sizing: border-box; }
       /* 取消下拉重新整理／橡皮筋：頁面頂部往下拉不觸發重新整理 */
@@ -107,7 +115,7 @@
         color: var(--page-ink);
         font-family: var(--font-ui);
         -webkit-font-smoothing: antialiased;
-        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+        padding-bottom: var(--bottom-inset);
         /* 卡片外底色：今日／圖卡庫／熱力圖／設定四頁整頁
            季節漸層覆蓋（見 body[data-page] 那組規則），
            從圖卡庫點開的卡片頁也同步同一張季節漸層，
@@ -125,8 +133,9 @@
          safe-area-inset-top，內容不鑽到狀態列／瀏海底下，
          整頁漸層（body::before）照樣延伸到狀態列後面。
          左右加上 safe-area（橫向瀏海側），直向為 0 不變。
-         底部安全區只在 body 算一次（見 body padding-bottom），
-         這裡 112px 是導覽列高＋間隙，不再疊加一次。 */
+         底部留白只在 body 算一次（見 body padding-bottom 與
+         --bottom-inset），這裡 110px 是導覽列高＋間隙，
+         不再疊加一次。 */
       .app-shell {
         width: 100%;
         max-width: 430px;
@@ -140,7 +149,7 @@
         padding:
           calc(18px + env(safe-area-inset-top, 0px))
           calc(12px + env(safe-area-inset-right, 0px))
-          112px
+          110px
           calc(12px + env(safe-area-inset-left, 0px));
       }
       /* 今日頁與圖卡庫點開的完整卡頁：卡片底邊與底部導覽列上緣
@@ -153,18 +162,21 @@
          卡片 flex:1 把木紋卡身自動延伸到導覽列上方約 30px，
          內容維持原排版靠上、不拉伸文字／插圖，短卡整頁剛好
          一屏不用捲；長卡自然高度超過一屏時外框跟著長高照常捲，
-         捲到底同樣約 30px。底部 padding 106px＝導覽列高
-         （邊框 1.5＋上下 padding 16＋按鈕 58＋底部留白）＋30px
-         間隙−body 底部留白，留白在兩邊抵銷，任何手機都一樣。
+         捲到底同樣約 30px。底部 padding 104px＝導覽列高
+         （邊框 1.5＋上 padding 8＋按鈕 58＋下 padding 6＋
+         --bottom-inset）＋30px 間隙−body 底部留白
+         （同一個 --bottom-inset），留白在兩邊抵銷，
+         任何手機都一樣；導覽縮矮後內容區同步縮，
+         卡片底邊到導覽上緣仍約 30px、不被遮住。
          之後新產的卡套同一套排版自動生效，不用逐張調。
          其他頁面維持原來的底部留白。 */
       body[data-page="today"] .app-shell,
       body[data-page="card"] .app-shell {
         display: flex;
         flex-direction: column;
-        min-height: calc(100vh - max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
-        min-height: calc(100svh - max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
-        padding-bottom: 106px;
+        min-height: calc(100vh - var(--bottom-inset));
+        min-height: calc(100svh - var(--bottom-inset));
+        padding-bottom: 104px;
       }
       body[data-page="today"] #page-today,
       body[data-page="card"] #page-card {
@@ -951,7 +963,7 @@
       .reclassify-toast {
         position: fixed;
         left: 50%;
-        bottom: calc(94px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        bottom: calc(92px + var(--bottom-inset));
         z-index: 95;
         max-width: calc(100vw - 32px);
         padding: 10px 17px;
@@ -1729,9 +1741,11 @@
         font-family: var(--font-ui);
         font-weight: 700;
       }
-      /* 底部導覽照範例版：手機上左右貼齊螢幕邊、底邊貼齊
-         螢幕底（安全區算在內距裡、只算這一次，按鈕在
-         Home 指示條上方），不內縮浮起；寬螢幕才置中限寬
+      /* 底部導覽照範例版比例：手機上左右貼齊螢幕邊、底邊貼齊
+         螢幕底，下方內距只留 Home 指示條需要的最小間距
+         （6px＋--bottom-inset，獨立全螢幕共約 16px，
+         標籤不離底邊一大截、指示條也不壓字），不內縮浮起；
+         寬螢幕才置中限寬
          430px（下方 media 改離底浮起是桌面版樣式，手機
          不套）。固定定位 bottom:0 貼的是 viewport 底：
          viewport 高度要正確靠 head 狀態列只留 default 一條
@@ -1756,7 +1770,7 @@
         padding:
           8px
           calc(10px + env(safe-area-inset-right, 0px))
-          calc(8px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)))
+          calc(6px + var(--bottom-inset))
           calc(10px + env(safe-area-inset-left, 0px));
         border-top: 1.5px solid var(--chrome-line);
         border-radius: 22px 22px 0 0;
@@ -1785,9 +1799,9 @@
       @media (min-width: 700px) {
         .app-shell { padding-top: calc(28px + env(safe-area-inset-top, 0px)); }
         /* 桌面版導覽列離底 14px 且四邊有框，今日頁底部留白
-           跟著加大：導覽列高 77＋離底 14＋30px 間隙＝121px */
+           跟著加大：導覽列高 75＋離底 14＋30px 間隙＝119px */
         body[data-page="today"] .app-shell,
-        body[data-page="card"] .app-shell { padding-bottom: 121px; }
+        body[data-page="card"] .app-shell { padding-bottom: 119px; }
         .bottom-nav {
           bottom: 14px;
           border: 1.5px solid var(--chrome-line);
