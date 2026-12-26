@@ -124,7 +124,12 @@
       .app-shell {
         width: 100%;
         max-width: 430px;
-        min-height: 100dvh;
+        /* 高度用靜態的 svh，不用會隨工具列／回前景變動的
+           dvh：iOS 主畫面全螢幕重開偶爾把 dvh 算短一截，
+           整頁跟著短、底部導覽浮起露漸層帶。svh 在 Safari
+           是工具列顯示時的高度、全螢幕就是全屏，不變動。 */
+        min-height: 100vh;
+        min-height: 100svh;
         margin: 0 auto;
         padding:
           calc(18px + env(safe-area-inset-top, 0px))
@@ -151,7 +156,8 @@
       body[data-page="card"] .app-shell {
         display: flex;
         flex-direction: column;
-        min-height: calc(100dvh - max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        min-height: calc(100vh - max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        min-height: calc(100svh - max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
         padding-bottom: 106px;
       }
       body[data-page="today"] #page-today,
@@ -430,7 +436,8 @@
       /* 底部導覽在圖卡庫／熱力圖／設定三頁帶一點暖色半透明，
          跟整頁漸層同調（見三頁框框那組規則）；今日／卡片頁維持原樣 */
       body[data-page="heat"] .bottom-nav {
-        background: rgba(var(--season-nav-rgb), 0.9);
+        --nav-fill: rgba(var(--season-nav-rgb), 0.9);
+        background: var(--nav-fill);
         -webkit-backdrop-filter: blur(10px);
         backdrop-filter: blur(10px);
       }
@@ -973,7 +980,9 @@
          入口已刪除，只留連點兩下。卡面長按仍是自由
          分類、斜滑仍換卡、上下滑仍捲動，都不衝突。
          留言自動附上正在看的那張卡或那一頁（見 msgContextText），
-         皮皮不用猜在說哪張。呈現比照自由分類隱藏窗口，
+         皮皮不用猜在說哪張；輸入區旁「新增照片」可放
+         需要改的照片（最多 4 張，縮圖預覽、✕ 移除，
+         壓縮後跟草稿一起保留）。呈現比照自由分類隱藏窗口，
          不另外開一整頁：原頁面還在底下，只罩一層半透明
          暗色，留言面板浮在連點位置附近（上方優先、放不下
          改下方、夾在螢幕邊界內，見 positionMsgPanel），
@@ -1105,6 +1114,59 @@
       }
       .msg-panel textarea::placeholder { color: var(--page-sub); font-size: 14px; }
       .msg-panel textarea:focus { outline: none; }
+      /* 新增照片：按鈕照取消鈕的內層框面與圓角膠囊，
+         字照選項名稱15px；選好的照片縮圖排在按鈕下方，
+         框線照面板內層同一條，右上角小圓鈕移除單張 */
+      .msg-photo-row { display: flex; margin-top: 10px; }
+      .msg-photo-btn {
+        min-height: 42px;
+        padding: 9px 18px;
+        border: var(--frame-line);
+        border-radius: 999px;
+        background: var(--box-lift);
+        color: var(--page-ink);
+        cursor: pointer;
+        font-size: 15px;
+        line-height: 1.4;
+      }
+      .msg-photo-btn:disabled { opacity: 0.45; cursor: default; }
+      .msg-photos {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .msg-photos[hidden] { display: none; }
+      .msg-photo {
+        position: relative;
+        width: 68px;
+        height: 68px;
+        flex: none;
+      }
+      .msg-photo img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        border: var(--frame-line);
+        border-radius: 12px;
+        background: var(--box-lift-strong);
+      }
+      .msg-photo-remove {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: rgba(61, 51, 38, 0.55);
+        color: #fffaf2;
+        cursor: pointer;
+        font-size: 13px;
+        line-height: 1;
+      }
       /* 說明照三頁說明字：14px、行高1.6、說明字色，
          左右對齊照設定面板說明段落 */
       .msg-note {
@@ -1662,10 +1724,19 @@
         font-weight: 700;
       }
       /* 底部導覽照範例版：手機上左右貼齊螢幕邊、底邊貼齊
-         螢幕底（安全區算在內距裡，按鈕在 Home 指示條上方），
-         不內縮浮起；寬螢幕才置中限寬 430px（下方 media 改
-         離底浮起是桌面版樣式，手機不套） */
+         螢幕底（安全區算在內距裡、只算這一次，按鈕在
+         Home 指示條上方），不內縮浮起；寬螢幕才置中限寬
+         430px（下方 media 改離底浮起是桌面版樣式，手機
+         不套）。固定定位 bottom:0 貼的是 viewport 底，
+         iOS 主畫面全螢幕重開偶爾把 viewport 高度算短
+         （約一個狀態列高），導覽跟著浮起、下方露一截
+         季節漸層帶：回前景重算校正見 fixBottomNavViewport，
+         這裡再加一層同色向下延伸（box-shadow 無模糊偏移
+         56px，--nav-fill 跟各頁導覽底色同步）當保險，
+         就算校正沒跟上，下方也是導覽同色、不露漸層帶；
+         正常貼齊時延伸落在螢幕外，看不見。 */
       .bottom-nav {
+        --nav-fill: var(--chrome-bg);
         position: fixed;
         left: 0;
         right: 0;
@@ -1683,8 +1754,9 @@
           calc(10px + env(safe-area-inset-left, 0px));
         border-top: 1.5px solid var(--chrome-line);
         border-radius: 22px 22px 0 0;
-        background: var(--chrome-bg);
-        box-shadow: 0 -10px 28px rgba(70, 52, 30, 0.16);
+        background: var(--nav-fill);
+        box-shadow: 0 -10px 28px rgba(70, 52, 30, 0.16),
+          0 56px 0 0 var(--nav-fill);
       }
       .nav-btn {
         position: relative;
@@ -1710,7 +1782,13 @@
            跟著加大：導覽列高 77＋離底 14＋30px 間隙＝121px */
         body[data-page="today"] .app-shell,
         body[data-page="card"] .app-shell { padding-bottom: 121px; }
-        .bottom-nav { bottom: 14px; border: 1.5px solid var(--chrome-line); border-radius: 22px; }
+        .bottom-nav {
+          bottom: 14px;
+          border: 1.5px solid var(--chrome-line);
+          border-radius: 22px;
+          /* 桌面浮起版不要同色向下延伸 */
+          box-shadow: 0 -10px 28px rgba(70, 52, 30, 0.16);
+        }
       }
       @media (prefers-reduced-motion: reduce) {
         .page { animation: none; }
@@ -1849,7 +1927,8 @@
         border-color: var(--box-line-warm);
       }
       body:is([data-page="library"], [data-page="heat"], [data-page="settings"]) .bottom-nav {
-        background: var(--nav-bg-warm);
+        --nav-fill: var(--nav-bg-warm);
+        background: var(--nav-fill);
         border-color: var(--box-line-warm);
         -webkit-backdrop-filter: blur(12px);
         backdrop-filter: blur(12px);
@@ -3351,8 +3430,9 @@
     <!-- 隱藏留言窗口：任何地方連續點兩下浮出（半透明遮罩＋
          浮在連點附近的漸層面板，不另外開一整頁），平常
          hidden、無實體按鈕；留言自動附上正在看的那張卡或
-         那一頁。草稿保留到送出成功為止，關閉／關 App 重開
-         都還在；Firebase 接上後才真的送出 -->
+         那一頁，也可新增照片（最多 4 張）。草稿與照片保留
+         到送出成功為止，關閉／關 App 重開都還在；
+         Firebase 接上後才真的送出 -->
     <div class="msg-layer" id="msgLayer" hidden>
       <div class="msg-panel" id="msgPanel" role="dialog" aria-modal="true" aria-label="留言給皮皮">
         <div class="msg-head">
@@ -3361,6 +3441,11 @@
         </div>
         <p class="msg-context" id="msgContext"></p>
         <textarea id="msgInput" rows="4" placeholder="想改什麼、哪裡寫錯，寫在這裡…" aria-label="留言內容"></textarea>
+        <div class="msg-photo-row">
+          <button class="msg-photo-btn" id="msgPhotoBtn" type="button">新增照片</button>
+          <input id="msgPhotoInput" type="file" accept="image/*" multiple hidden aria-label="選擇照片">
+        </div>
+        <div class="msg-photos" id="msgPhotos" hidden></div>
         <div class="msg-actions">
           <button class="msg-cancel" id="msgCancelBtn" type="button">取消</button>
           <button class="msg-send" id="msgSendBtn" type="button" disabled>送出留言</button>
@@ -3417,7 +3502,8 @@
           seenByDate: {},  /* 日期 → 當天看過的 cardId 陣列（熱力圖點格子） */
           reclassify: {}   /* cardId → 自由分類改歸後的類型 */
         },
-        msgDraft: ''       /* 留言草稿：送出成功才清除 */
+        msgDraft: '',      /* 留言草稿：送出成功才清除 */
+        msgPhotos: []      /* 留言草稿照片（壓縮後 JPEG data URL，最多 4 張）：跟草稿一起保留，送出成功才清除 */
       };
       (function loadStore() {
         try {
@@ -3440,12 +3526,22 @@
             });
           }
           if (typeof saved.msgDraft === 'string') store.msgDraft = saved.msgDraft;
+          if (Array.isArray(saved.msgPhotos)) {
+            store.msgPhotos = saved.msgPhotos.filter(function (p) {
+              return typeof p === 'string' && p.indexOf('data:image/') === 0;
+            }).slice(0, 4);
+          }
         } catch (e) { /* 存檔壞掉就照預設，不擋開頁 */ }
       })();
       function saveStore() {
         try {
           window.localStorage.setItem(STORE_KEY, JSON.stringify(store));
-        } catch (e) { /* 儲存空間不可用時先留在記憶體，不假裝存好 */ }
+        } catch (e) {
+          /* 儲存空間不可用／照片太大存不下：回報失敗，
+             留言照片那邊據此退回剛加的照片，不假裝存好 */
+          return false;
+        }
+        return true;
         /* Firebase 接入點（之後）：在這裡把 store.settings 與
            store.records 同步上雲端，換手機回復也從這裡讀回。 */
       }
@@ -6657,16 +6753,27 @@
          留言框本身除外）。判定：兩下都是快點（按下到放開
          400ms 內）、第二下在第一下放開後 500ms 內按下、
          兩下位置相距 48px 內。留言自動附上出處（正在看的
-         那張卡或那一頁）。草稿永久保存：沒送出關閉、關 App
-         重開都還在，送出成功才清除；Firebase 接上前送出
-         不會成功，草稿保留並顯示尚未啟用，不假裝送出。
-         Firebase 接入點（之後）：送出在這裡把留言＋出處
-         存進 Firebase，成功才清草稿。 */
+         那張卡或那一頁），也可新增照片（iOS 照片選擇器、
+         可多選、最多 4 張，縮圖預覽、✕ 移除，長邊約
+         1280px 壓成 JPEG 再存）。草稿與照片永久保存：
+         沒送出關閉、關 App 重開都還在，送出成功才清除；
+         Firebase 接上前送出不會成功，保留並顯示尚未
+         啟用，不假裝送出。新增照片按鈕與縮圖在連點
+         排除區內，不誤觸重開。
+         Firebase 接入點（之後）：送出在這裡把留言＋
+         照片＋出處存進 Firebase，成功才清草稿與照片。 */
       var msgLayer = document.getElementById('msgLayer');
       var msgContext = document.getElementById('msgContext');
       var msgInput = document.getElementById('msgInput');
       var msgSendBtn = document.getElementById('msgSendBtn');
+      var msgPhotoBtn = document.getElementById('msgPhotoBtn');
+      var msgPhotoInput = document.getElementById('msgPhotoInput');
+      var msgPhotosEl = document.getElementById('msgPhotos');
       var msgDraft = store.msgDraft || '';
+      /* 草稿照片跟 store 同一個陣列，增刪直接存；
+         最多 4 張，壓縮後才進來（見 compressMsgPhoto） */
+      var msgPhotos = store.msgPhotos;
+      var msgPhotoBusy = false; /* 壓縮中不重複開選擇器 */
       var msgLastTap = null; /* 上一下快點：{x,y,time}，time 是放開時刻 */
       var msgPressStart = 0; /* 這一下按下的時刻，分辨快點與長按 */
       var msgOpenedAt = 0; /* 留言框跳出的時刻，連點第三下不立刻關掉 */
@@ -6733,7 +6840,84 @@
         return '在圖卡頁留言';
       }
       function syncMsgSendBtn() {
-        msgSendBtn.disabled = !msgInput.value.trim();
+        /* 只放照片、沒寫字也可以送 */
+        msgSendBtn.disabled = !msgInput.value.trim() && !msgPhotos.length;
+      }
+      /* 縮圖預覽：每張右上角 ✕ 移除；滿 4 張或壓縮中
+         「新增照片」停用。面板高度變了就照連點位置重夾，
+         不被螢幕邊／鍵盤切掉。 */
+      function renderMsgPhotos() {
+        msgPhotosEl.innerHTML = '';
+        msgPhotos.forEach(function (src, i) {
+          var item = document.createElement('div');
+          item.className = 'msg-photo';
+          var img = document.createElement('img');
+          img.src = src;
+          img.alt = '留言照片 ' + (i + 1);
+          var remove = document.createElement('button');
+          remove.className = 'msg-photo-remove';
+          remove.type = 'button';
+          remove.textContent = '✕';
+          remove.setAttribute('aria-label', '移除照片 ' + (i + 1));
+          remove.dataset.index = i;
+          item.appendChild(img);
+          item.appendChild(remove);
+          msgPhotosEl.appendChild(item);
+        });
+        msgPhotosEl.hidden = !msgPhotos.length;
+        msgPhotoBtn.disabled = msgPhotoBusy || msgPhotos.length >= 4;
+        syncMsgSendBtn();
+        if (!msgLayer.hidden && msgTapPoint) {
+          requestAnimationFrame(function () {
+            if (!msgLayer.hidden) positionMsgPanel(msgTapPoint.x, msgTapPoint.y);
+          });
+        }
+      }
+      /* 照片先壓縮再存草稿：長邊縮到約 1280px、轉 JPEG，
+         檔案還是太大就再降品質，草稿連同照片存得下、
+         重開還在。iPhone 照片選擇器給的圖已是正向，
+         createImageBitmap 再照 EXIF 方向轉正一次。 */
+      function compressMsgPhoto(file) {
+        return new Promise(function (resolve, reject) {
+          function draw(source, w, h) {
+            var scale = Math.min(1, 1280 / Math.max(w, h));
+            var canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(w * scale));
+            canvas.height = Math.max(1, Math.round(h * scale));
+            var ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+            var data = canvas.toDataURL('image/jpeg', 0.82);
+            if (data.length > 700000) data = canvas.toDataURL('image/jpeg', 0.68);
+            if (data.length > 700000) data = canvas.toDataURL('image/jpeg', 0.55);
+            resolve(data);
+          }
+          function viaImage() {
+            var url = URL.createObjectURL(file);
+            var img = new Image();
+            img.onload = function () {
+              URL.revokeObjectURL(url);
+              draw(img, img.naturalWidth, img.naturalHeight);
+            };
+            img.onerror = function () {
+              URL.revokeObjectURL(url);
+              reject(new Error('image load failed'));
+            };
+            img.src = url;
+          }
+          if (window.createImageBitmap) {
+            try {
+              createImageBitmap(file, { imageOrientation: 'from-image' })
+                .then(function (bitmap) {
+                  draw(bitmap, bitmap.width, bitmap.height);
+                  if (bitmap.close) bitmap.close();
+                }, viaImage);
+              return;
+            } catch (e) { /* 不支援選項就走 Image */ }
+          }
+          viaImage();
+        });
       }
       function openMsgBox(x, y) {
         msgContext.innerHTML = '';
@@ -6742,7 +6926,7 @@
         msgContext.appendChild(label);
         msgContext.appendChild(document.createTextNode(msgContextText()));
         msgInput.value = msgDraft;
-        syncMsgSendBtn();
+        renderMsgPhotos(); /* 草稿照片一起回來，面板高度先算好再定位 */
         msgLastTap = null;
         msgOpenedAt = performance.now();
         msgLayer.hidden = false;
@@ -6790,11 +6974,60 @@
         saveStore();
         syncMsgSendBtn();
       });
+      msgPhotoBtn.addEventListener('click', function () {
+        if (msgPhotoBusy || msgPhotos.length >= 4) return;
+        msgPhotoInput.click();
+      });
+      msgPhotoInput.addEventListener('change', function () {
+        var files = Array.prototype.slice.call(msgPhotoInput.files || [])
+          .filter(function (f) { return f.type.indexOf('image/') === 0; });
+        /* 清掉選擇，移除後同一張還能再選進來 */
+        msgPhotoInput.value = '';
+        if (!files.length) return;
+        var room = 4 - msgPhotos.length;
+        if (files.length > room) {
+          showReclassifyToast('最多放 4 張照片');
+          files = files.slice(0, room);
+        }
+        msgPhotoBusy = true;
+        renderMsgPhotos();
+        (function addNext(i) {
+          if (i >= files.length) {
+            msgPhotoBusy = false;
+            renderMsgPhotos();
+            return;
+          }
+          compressMsgPhoto(files[i]).then(function (data) {
+            msgPhotos.push(data);
+            if (!saveStore()) {
+              /* 存不下就退回這張，不留重開會消失的照片 */
+              msgPhotos.pop();
+              saveStore();
+              showReclassifyToast('照片太大，無法保存');
+              msgPhotoBusy = false;
+              renderMsgPhotos();
+              return;
+            }
+            renderMsgPhotos();
+            addNext(i + 1);
+          }, function () {
+            showReclassifyToast('這張照片讀不到');
+            addNext(i + 1);
+          });
+        })(0);
+      });
+      msgPhotosEl.addEventListener('click', function (e) {
+        var btn = e.target.closest ? e.target.closest('.msg-photo-remove') : null;
+        if (!btn) return;
+        msgPhotos.splice(Number(btn.dataset.index), 1);
+        saveStore();
+        renderMsgPhotos();
+      });
       msgSendBtn.addEventListener('click', function () {
-        if (!msgInput.value.trim()) return;
-        /* Firebase 接入點（之後）：留言存進 Firebase 成功才
-           清草稿並關框；失敗保留草稿可再送。接上前不假裝
-           送出，草稿照樣保留。 */
+        if (!msgInput.value.trim() && !msgPhotos.length) return;
+        /* Firebase 接入點（之後）：留言＋照片＋出處存進
+           Firebase 成功才清草稿與照片並關框；失敗保留
+           可再送。接上前不假裝送出，草稿與照片照樣保留。 */
         msgDraft = msgInput.value;
         store.msgDraft = msgDraft;
         saveStore();
@@ -6832,7 +7065,7 @@
         var target = e.target;
         if (!target || !target.closest ||
             target.closest('input, textarea, select, ' +
-              '#n3RatioSlider, .msg-layer')) {
+              '#n3RatioSlider, .msg-layer, #msgPhotoBtn, .msg-photos')) {
           msgLastTap = null; return;
         }
         /* 按住超過 400ms 才放開是長按，不算快點一下；
@@ -6852,6 +7085,57 @@
         msgLastTap = { x: e.clientX, y: e.clientY, time: e.timeStamp };
       });
       window.addEventListener('blur', function () { msgLastTap = null; });
+
+      /* 底部導覽貼齊校正：iOS 主畫面全螢幕冷啟動／背景回
+         前景時，偶爾把 viewport 高度算短約一個狀態列高，
+         固定定位 bottom:0 的導覽跟著浮起、下方露一截季節
+         漸層帶。回前景（pageshow／visibilitychange／focus／
+         resize／轉向）時重算：先逼一次重排讓 iOS 有機會自己
+         修正 viewport，還短的話照螢幕實高與 innerHeight 的
+         差把導覽往下推回底邊；差消失就拿掉位移。只在手機
+         全螢幕（standalone）做，Safari 工具列伸縮是正常
+         viewport 變化、導覽本來就貼著，不校正；Home 指示條
+         安全區只算在導覽內距裡，這裡不重複加。CSS 那層
+         同色向下延伸（--nav-fill）是最後保險。 */
+      (function fixBottomNavViewport() {
+        var nav = document.querySelector('.bottom-nav');
+        if (!nav) return;
+        function isStandalone() {
+          return window.navigator.standalone === true ||
+            (window.matchMedia &&
+             window.matchMedia('(display-mode: standalone)').matches);
+        }
+        function correct() {
+          var phone = window.matchMedia &&
+            window.matchMedia('(max-width: 699px)').matches;
+          if (!phone || !isStandalone() || !window.screen) {
+            nav.style.transform = '';
+            return;
+          }
+          var expected = window.innerWidth <= window.innerHeight
+            ? window.screen.height : window.screen.width;
+          var gap = expected - window.innerHeight;
+          nav.style.transform = (gap > 2 && gap <= 120)
+            ? 'translateY(' + gap + 'px)' : '';
+        }
+        function schedule() {
+          /* 逼重排＋原地捲動，給 iOS 機會自己修正 viewport */
+          void document.documentElement.offsetHeight;
+          window.scrollTo(window.scrollX, window.scrollY);
+          correct();
+          requestAnimationFrame(correct);
+          setTimeout(correct, 120);
+          setTimeout(correct, 450);
+        }
+        window.addEventListener('pageshow', schedule);
+        window.addEventListener('focus', schedule);
+        window.addEventListener('resize', schedule);
+        window.addEventListener('orientationchange', schedule);
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') schedule();
+        });
+        schedule();
+      })();
 
       /* 初始化：套用保存的設定與紀錄、組今日佇列、四頁資料。
          啟用日之前或還沒有卡時，今日頁空白（不放範例卡、
