@@ -7320,6 +7320,7 @@
          時 sw.js 先抓卡與插圖進 Cache Storage 再跳通知，
          點通知開 App 就是完整圖卡。 */
       var cloudCardsUpdatedAt = 0;
+      var cloudCardIds = {}; /* 雲端來的卡 id；雲端刪卡時只刪這些，內嵌卡與紀錄不動 */
       function idbCards(mode, value) {
         return new Promise(function (resolve) {
           try {
@@ -7345,6 +7346,26 @@
         if (at && at < cloudCardsUpdatedAt) return false;
         cloudCardsUpdatedAt = at || cloudCardsUpdatedAt;
         var changed = false;
+        var deleted = false;
+        var viewingId = (currentCard !== null && currentCard !== undefined &&
+          CARDS[currentCard]) ? CARDS[currentCard].id : null;
+        var nextCloudIds = {};
+        payload.cards.forEach(function (card) {
+          if (card && card.id) nextCloudIds[card.id] = true;
+        });
+        /* 雲端 payload 為準：之前雲端來、這次不在 payload 的卡
+           刪掉（測試卡／撤卡），內嵌卡不在 cloudCardIds 不受影響，
+           store.records 照 id 保留不刪。 */
+        for (var di = CARDS.length - 1; di >= 0; di--) {
+          var did = CARDS[di] && CARDS[di].id;
+          if (did && cloudCardIds[did] && !nextCloudIds[did]) {
+            CARDS.splice(di, 1);
+            CARD_META.splice(di, 1);
+            changed = true;
+            deleted = true;
+          }
+        }
+        cloudCardIds = nextCloudIds;
         payload.cards.forEach(function (card) {
           if (!card || !card.id) return;
           var idx = indexOfCardId(card.id);
@@ -7361,8 +7382,24 @@
         if (!changed) return false;
         normalizeCardData();
         applyStoredReclassify();
+        /* 刪卡後索引位移：重組今日佇列，正在看的卡若被刪
+           換到佇列第一張／空白，不留指向已刪卡的索引 */
+        if (deleted) {
+          buildDailyCards();
+          var viewingIdx = viewingId ? indexOfCardId(viewingId) : -1;
+          if (viewingIdx !== -1) {
+            currentCard = viewingIdx;
+            var qPos = dailyCards.indexOf(viewingIdx);
+            if (qPos !== -1) { todayStage = 'new'; dailyPos = qPos; }
+          } else {
+            currentCard = currentTodayCard();
+          }
+          if (currentCard === undefined) currentCard = null;
+          renderCurrentCard();
+          updateTodayProgress();
+        }
         /* 還沒開始滑才重組今日佇列，不打斷正在看的卡 */
-        if (!prevStack.length && dailyPos === 0) {
+        else if (!prevStack.length && dailyPos === 0) {
           buildDailyCards();
           currentCard = currentTodayCard();
           if (currentCard === undefined) currentCard = null;
@@ -7407,6 +7444,16 @@
             if (!payload) return;
             mergeCloudCards(payload);
             idbCards('put', payload);
+            /* 推播預抓快取同步成最新 payload，刪掉的卡
+               下次開 App 不會從舊快取復活（離線也一樣） */
+            if (window.caches) {
+              caches.open('nihongo-narai-cards').then(function (cache) {
+                return cache.put('cloud-cards', new Response(
+                  JSON.stringify(payload),
+                  { headers: { 'Content-Type': 'application/json' } }
+                ));
+              }).catch(function () {});
+            }
           })
           .catch(function () { /* 離線用快取，下次開再抓 */ });
       }
