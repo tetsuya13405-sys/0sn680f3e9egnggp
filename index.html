@@ -4943,7 +4943,10 @@
         upcomingReview = [];
         prevStack = [];
         forwardStack = [];
-        if (isActivated() && CARDS.length) {
+        /* 啟用日管產卡不管顯示：雲端已有卡（測試卡／補產卡）
+           就組佇列顯示，沒卡時今日頁照定案空白 */
+        if (CARDS.length && (isActivated() ||
+            Object.keys(cloudCardIds || {}).length)) {
           var today = todayKey();
           dailyCards = CARDS.map(function (_, i) { return i; })
             .filter(function (i) {
@@ -7404,8 +7407,12 @@
           renderCurrentCard();
           updateTodayProgress();
         }
-        /* 還沒開始滑才重組今日佇列，不打斷正在看的卡 */
-        else if (!prevStack.length && dailyPos === 0) {
+        /* 今日佇列空著／還沒開始滑就重組並立刻畫出來：
+           開 App 時雲端卡晚到，今日頁不能一直空白等切頁。
+           正在看卡（佇列非空且已滑動）不打斷。 */
+        else if ((!dailyCards.length &&
+            (currentCard === null || currentCard === undefined)) ||
+            (!prevStack.length && dailyPos === 0)) {
           buildDailyCards();
           currentCard = currentTodayCard();
           if (currentCard === undefined) currentCard = null;
