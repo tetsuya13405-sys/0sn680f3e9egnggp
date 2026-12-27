@@ -1,9 +1,23 @@
-/* 日本語習い 推播 service worker（2026-12-27 雲端卡片定案）：
-   推播到手機時先把雲端卡片與今日插圖抓進 Cache Storage，
-   抓完才跳通知；點通知開 App 就是完整圖卡，不用等下載。
-   不快取 App 頁面本身，免得拿到舊版介面。 */
+/* 日本語習い 推播 service worker（2026-12-27 雲端卡片定案，
+   同日加速開頁）：推播到手機時先把雲端卡片、今日插圖與
+   App 本體（index.html）抓進 Cache Storage，抓完才跳通知；
+   點通知開 App 直接從手機快取讀，不等網路下載 4.5MB 本體，
+   圖卡一次完整顯示。平常開 App 也是快取先行、背景更新
+   本體，下次開就是新版；留言更新推播會先抓新版才跳通知，
+   所以點通知看到的一定是更新後的版本。 */
 var SB_URL = 'https://jazbtmwkqgllgabmnmca.supabase.co';
 var SB_KEY = 'sb_publishable_PYtdMixVXToL02r1OfMBhA_sm3UHmyu';
+var CARD_CACHE = 'nihongo-narai-cards';
+var APP_CACHE = 'nihongo-narai-app';
+
+function refreshAppShell() {
+  return fetch('./index.html', { cache: 'no-cache' }).then(function (res) {
+    if (!res.ok) return null;
+    return caches.open(APP_CACHE).then(function (cache) {
+      return cache.put('./index.html', res);
+    });
+  }).catch(function () {});
+}
 
 function prefetchCloudCards() {
   return fetch(SB_URL + '/rest/v1/app_state?id=eq.2&select=settings', {
@@ -16,7 +30,7 @@ function prefetchCloudCards() {
   }).then(function (rows) {
     var payload = rows && rows[0] && rows[0].settings;
     if (!payload || !Array.isArray(payload.cards)) return null;
-    return caches.open('nihongo-narai-cards').then(function (cache) {
+    return caches.open(CARD_CACHE).then(function (cache) {
       var jobs = [cache.put('cloud-cards', new Response(
         JSON.stringify(payload),
         { headers: { 'Content-Type': 'application/json' } }
@@ -34,6 +48,15 @@ function prefetchCloudCards() {
   }).catch(function () { /* 抓不到照樣跳通知，開 App 再抓 */ });
 }
 
+self.addEventListener('install', function (event) {
+  event.waitUntil(refreshAppShell().then(function () {
+    return self.skipWaiting();
+  }));
+});
+self.addEventListener('activate', function (event) {
+  event.waitUntil(self.clients.claim());
+});
+
 self.addEventListener('push', function (event) {
   var body = '今日のカードできたよ、一緒に勉強しよう〜';
   try {
@@ -44,12 +67,14 @@ self.addEventListener('push', function (event) {
   } catch (e) {
     try { if (event.data) body = event.data.text() || body; } catch (e2) {}
   }
-  event.waitUntil(prefetchCloudCards().then(function () {
-    return self.registration.showNotification(body, {
-      icon: 'icon-180.png',
-      badge: 'icon-180.png'
-    });
-  }));
+  /* 卡片＋App 本體都抓進手機才跳通知，點開不用等下載 */
+  event.waitUntil(Promise.all([prefetchCloudCards(), refreshAppShell()])
+    .then(function () {
+      return self.registration.showNotification(body, {
+        icon: 'icon-180.png',
+        badge: 'icon-180.png'
+      });
+    }));
 });
 self.addEventListener('notificationclick', function (event) {
   event.notification.close();
@@ -61,10 +86,31 @@ self.addEventListener('notificationclick', function (event) {
       return clients.openWindow('./');
     }));
 });
-/* 插圖走 Cache Storage（推播預抓的），其餘照網路，不快取頁面 */
+/* 開頁：App 本體快取先行（點通知即開），背景更新下次生效；
+   插圖走推播預抓快取；其餘（雲端 API 等）直接走網路，
+   不經過快取比對，免得拖慢同步與抓卡。 */
 self.addEventListener('fetch', function (event) {
   if (event.request.method !== 'GET') return;
-  event.respondWith(caches.match(event.request).then(function (hit) {
-    return hit || fetch(event.request);
-  }));
+  var url = new URL(event.request.url);
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      caches.open(APP_CACHE).then(function (cache) {
+        return cache.match('./index.html').then(function (hit) {
+          var network = fetch('./index.html', { cache: 'no-cache' })
+            .then(function (res) {
+              if (res.ok) cache.put('./index.html', res.clone());
+              return res;
+            }).catch(function () { return hit; });
+          return hit || network;
+        });
+      })
+    );
+    return;
+  }
+  if (url.origin === self.location.origin &&
+      /\.(png|jpg|jpeg|webp|webmanifest)$/.test(url.pathname)) {
+    event.respondWith(caches.match(event.request).then(function (hit) {
+      return hit || fetch(event.request);
+    }));
+  }
 });

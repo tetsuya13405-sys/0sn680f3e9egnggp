@@ -7320,6 +7320,7 @@
          時 sw.js 先抓卡與插圖進 Cache Storage 再跳通知，
          點通知開 App 就是完整圖卡。 */
       var cloudCardsUpdatedAt = 0;
+      var cloudCardsMergedOnce = false;
       var cloudCardIds = {}; /* 雲端來的卡 id；雲端刪卡時只刪這些，內嵌卡與紀錄不動 */
       function idbCards(mode, value) {
         return new Promise(function (resolve) {
@@ -7343,6 +7344,10 @@
       function mergeCloudCards(payload) {
         if (!payload || !Array.isArray(payload.cards)) return false;
         var at = payload.updatedAt || 0;
+        /* 同一版 payload 只合併一次：推播快取／IndexedDB／雲端
+           三路常是同一版，重複合併要逐卡 JSON 比對（含插圖
+           data URL）白耗開頁時間 */
+        if (at && at <= cloudCardsUpdatedAt && cloudCardsMergedOnce) return false;
         if (at && at < cloudCardsUpdatedAt) return false;
         cloudCardsUpdatedAt = at || cloudCardsUpdatedAt;
         var changed = false;
@@ -7379,6 +7384,7 @@
             changed = true;
           }
         });
+        cloudCardsMergedOnce = true;
         if (!changed) return false;
         normalizeCardData();
         applyStoredReclassify();
@@ -7406,10 +7412,16 @@
           renderCurrentCard();
           updateTodayProgress();
         }
-        renderHeatmap();
-        renderFilters();
-        updateStats();
-        if (currentPage === 'library') renderLibrary();
+        /* 今日卡先畫出來；熱力圖／篩選／統計不在眼前，
+           延到閒置時再畫，不擋點通知進來的第一眼 */
+        var deferRest = function () {
+          renderHeatmap();
+          renderFilters();
+          updateStats();
+          if (currentPage === 'library') renderLibrary();
+        };
+        if (window.requestIdleCallback) requestIdleCallback(deferRest, { timeout: 800 });
+        else setTimeout(deferRest, 50);
         prefetchTodayIllustrations();
         return true;
       }
