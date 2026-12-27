@@ -7309,6 +7309,108 @@
          box-shadow）會把下方填成導覽同色，不露漸層帶，
          圖示與標籤也完整可見。 */
 
+
+      /* ── 雲端卡片（2026-12-27 Yu 定案）──
+         每日新卡存 Supabase app_state id=2 的 settings.cards，
+         不再每天上傳 GitHub（免每天點允許卡）。開 App 先用
+         IndexedDB 快取（離線／重開直接完整顯示），再背景抓
+         雲端合併：同 id 雲端覆蓋原地修正、新卡接在後面。
+         插圖照定案規格原樣（data URL 或 https URL），不改
+         尺寸品質、不加載入畫面、介面其他不變。推播到手機
+         時 sw.js 先抓卡與插圖進 Cache Storage 再跳通知，
+         點通知開 App 就是完整圖卡。 */
+      var cloudCardsUpdatedAt = 0;
+      function idbCards(mode, value) {
+        return new Promise(function (resolve) {
+          try {
+            var req = window.indexedDB.open('nihongo-narai-cards', 1);
+            req.onupgradeneeded = function () {
+              req.result.createObjectStore('kv');
+            };
+            req.onerror = function () { resolve(null); };
+            req.onsuccess = function () {
+              var db = req.result;
+              var tx = db.transaction('kv', mode === 'get' ? 'readonly' : 'readwrite');
+              var store = tx.objectStore('kv');
+              var op = mode === 'get' ? store.get('cards') : store.put(value, 'cards');
+              op.onsuccess = function () { resolve(op.result || null); db.close(); };
+              op.onerror = function () { resolve(null); db.close(); };
+            };
+          } catch (e) { resolve(null); }
+        });
+      }
+      function mergeCloudCards(payload) {
+        if (!payload || !Array.isArray(payload.cards)) return false;
+        var at = payload.updatedAt || 0;
+        if (at && at < cloudCardsUpdatedAt) return false;
+        cloudCardsUpdatedAt = at || cloudCardsUpdatedAt;
+        var changed = false;
+        payload.cards.forEach(function (card) {
+          if (!card || !card.id) return;
+          var idx = indexOfCardId(card.id);
+          if (idx === -1) {
+            CARDS.push(card);
+            CARD_META.push(card.meta || {});
+            changed = true;
+          } else if (JSON.stringify(CARDS[idx]) !== JSON.stringify(card)) {
+            CARDS[idx] = card; /* 錯卡原地修正，紀錄照 id 不變 */
+            CARD_META[idx] = card.meta || {};
+            changed = true;
+          }
+        });
+        if (!changed) return false;
+        normalizeCardData();
+        applyStoredReclassify();
+        /* 還沒開始滑才重組今日佇列，不打斷正在看的卡 */
+        if (!prevStack.length && dailyPos === 0) {
+          buildDailyCards();
+          currentCard = currentTodayCard();
+          if (currentCard === undefined) currentCard = null;
+          renderCurrentCard();
+          updateTodayProgress();
+        }
+        renderHeatmap();
+        renderFilters();
+        updateStats();
+        if (currentPage === 'library') renderLibrary();
+        prefetchTodayIllustrations();
+        return true;
+      }
+      function prefetchTodayIllustrations() {
+        var today = todayKey();
+        CARDS.forEach(function (card, i) {
+          if ((card.producedAt || today) === today &&
+              card.illustration &&
+              card.illustration.indexOf('http') === 0) {
+            preloadIllustration(i);
+          }
+        });
+      }
+      function loadCloudCards() {
+        /* 1) 推播預抓的 Cache Storage（點通知進來最快） */
+        if (window.caches) {
+          caches.match('cloud-cards').then(function (res) {
+            return res ? res.json() : null;
+          }).then(function (payload) {
+            if (payload) mergeCloudCards(payload);
+          }).catch(function () {});
+        }
+        /* 2) IndexedDB 快取（離線／重開） */
+        idbCards('get').then(function (payload) {
+          if (payload) mergeCloudCards(payload);
+        });
+        /* 3) 雲端最新（背景，不擋開頁） */
+        sbFetch('/rest/v1/app_state?id=eq.2&select=settings')
+          .then(function (res) { return res.ok ? res.json() : null; })
+          .then(function (rows) {
+            var payload = rows && rows[0] && rows[0].settings;
+            if (!payload) return;
+            mergeCloudCards(payload);
+            idbCards('put', payload);
+          })
+          .catch(function () { /* 離線用快取，下次開再抓 */ });
+      }
+
       /* 初始化：套用保存的設定與紀錄、組今日佇列、四頁資料。
          啟用日之前或還沒有卡時，今日頁空白（不放範例卡、
          不加說明文字），圖卡庫／統計／熱力圖歸零。 */
@@ -7371,6 +7473,7 @@
         }
         layoutWhenFontsReady();
       })();
+      loadCloudCards();
     </script>
   </body>
 </html>
