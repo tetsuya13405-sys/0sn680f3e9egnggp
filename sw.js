@@ -10,8 +10,7 @@ self.addEventListener('push', function (event) {
   } catch (e) {
     try { if (event.data) body = event.data.text() || body; } catch (e2) {}
   }
-  event.waitUntil(self.registration.showNotification('日本語習い', {
-    body: body,
+  event.waitUntil(self.registration.showNotification(body, {
     icon: 'icon-180.png',
     badge: 'icon-180.png'
   }));
