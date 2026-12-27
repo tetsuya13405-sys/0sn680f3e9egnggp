@@ -1,0 +1,9 @@
+{
+  "name": "日本語習い",
+  "short_name": "日本語習い",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fff6d4",
+  "theme_color": "#fff6d4"
+}
