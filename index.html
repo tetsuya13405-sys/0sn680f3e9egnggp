@@ -2218,12 +2218,15 @@
          7) VS 欄說明先縮短文案、2 行寫完——改白話時文案變長溢成
             3 行，先把文案改短回到 2 行，不縮字級、不手動斷行；
             左右兩欄說明行數一致，上下段對齊。
-         8) 孤行自動微調——段落末行只剩一兩個字（差一個字就能少一行）
-            就自動微調：優先刪減一兩個字（白話意思不變），或同組
-            字級一致地微調，讓段落少一行、不留孤行；不手動斷行、
-            不硬 justify。mistake／一句話記住／小故事（日文段落末行只剩
-            一個字如「よ…」也一樣，刪減冗字少一行）／VS 說明／
-            提醒等所有段落都套用。
+         8) 孤行自動微調——日文、解釋、翻譯全都不留孤行（Yu
+            2027-01-01 留言，套用全類型）：段落末行只剩一兩個字、
+            或末行寬度不到整行四分之一，就自動微調；產卡文案先避開
+            這種長度（窄欄說明如三欄 desc 一行寫完、寬框段落末行
+            至少約三分之一行），優先刪減／補足一兩個字（白話意思
+            不變），再同組字級一致地微調，讓段落少一行或末行站得
+            住；不手動斷行、不硬 justify。mistake／一句話記住／
+            小故事日文與翻譯／VS・三欄說明／例句與翻譯／提醒等
+            所有段落都套用，不只日文。
          9) 安全餘裕——手機字型比預覽寬，段落不能貼齊行寬：以
             360px 窄寬（或字級放大約 5%）測試，仍不出現孤行、
             不多一行；刪字微調時至少多留 2 個字的餘裕，不只刪到
@@ -2249,14 +2252,17 @@
             末行寬度；欄頭分類小字不只剩一兩個字單獨一行，左右欄
             小字長度對齊（如五段・外表騙人／一段・照規矩）；
             末行只剩約 2 字
-            以內（或寬度 < 容器 18%）就自動微調：先字距 -0.01em
-            逐級到 -0.03em，再字級每次 -0.25px 到最多約 -8%，
-            剛好少一行就停；同組（mistake 兩列／VS 兩欄說明／
-            格子同組例句）整組一起微調、字級一致。縮小消不掉
+            以內（或寬度 < 容器 25%）就自動微調：先字距 -0.01em
+            逐級到 -0.03em，再字級每次 -0.25px 到最多約 -12%
+            （fit-line 已縮到 data-min 的，同組可再往下約 1px，
+            不然例句／小故事日文卡在下限消不掉孤行），剛好少
+            一行就停；同組（mistake 兩列／VS・三欄說明／格子
+            同組例句與翻譯）整組一起微調、字級一致。縮小消不掉
             （再縮末行反而更短）就反過來微放字距 +0.01em 逐級到
-            +0.05em、字級最多 +3%，把一兩個字推到末行讓末行
-            站得住，行數不增加才保留；兩邊都消不掉就回復原
-            字級，不留無效的微調，該改的是文案長度（見規則 8）。
+            +0.06em、字級最多 +4%，把一兩個字推到末行讓末行
+            站得住。兩邊都消不乾淨時（同組欄位長度互相牽制，
+            如三欄說明 9 字／8 字／6 字）不整組回復原樣，保留
+            孤行最輕的那個狀態；文案長度仍先避開（見規則 8）。
          14) 提早換行也算——非末行右邊空超過約 2.2 個字（旁邊
             還有空位，整詞／標點單位跳到下一行）同樣觸發微調，
             先縮小把跳走的詞拉回上一行或少一行；置中／靠右
@@ -4214,16 +4220,18 @@
       }
 
       /* ── 孤行自動微調（全 App 所有段落，不靠人工猜手機字寬）──
-         逐字量測實際排版：末行只剩約 2 字以內（或寬度 < 容器 18%），
+         逐字量測實際排版：末行只剩約 2 字以內（或寬度 < 容器 25%），
          或非末行右邊空超過約 2.2 字（提早換行），就微調——先字距
-         逐級 -0.01em 到 -0.03em，再字級每次 -0.25px 到最多約 -8%
-         （不低於 data-min 下限），剛好少一行／把跳走的詞拉回來就停；
-         縮小消不掉孤行就微放字距 +0.01em 到 +0.05em、字級最多 +3%，
-         把一兩個字推到末行（行數不增加才保留）。同組（mistake 兩列／
-         VS 兩欄說明／格子同組例句與翻譯／設定選項說明／
-         縮圖標題）整組一起微調，字級一致、不一格大一格小。
-         深淺三格說明除外：靠左、字距正常，不微調拉字距。
-         微調到上限仍消不掉就回復原字級，不留無效的微調。
+         逐級 -0.01em 到 -0.03em，再字級每次 -0.25px 到最多約 -12%
+         （fit-line 已在 data-min 的可再往下約 1px），剛好少一行／
+         把跳走的詞拉回來就停；縮小消不掉孤行就微放字距 +0.01em
+         到 +0.06em、字級最多 +4%，把一兩個字推到末行。同組
+         （mistake 兩列／VS・三欄說明／格子同組例句與翻譯／
+         設定選項說明／縮圖標題）整組一起微調，字級一致、
+         不一格大一格小。深淺三格說明除外：靠左、字距正常，
+         不微調拉字距。消不乾淨時保留孤行最輕的狀態，不回復
+         原樣把孤行全部留著（Yu 2027-01-01 留言，套用全類型：
+         日文、解釋、翻譯都不孤行）。
          圖卡本體與圖卡庫／熱力圖／設定頁說明共用這一套：
          fixOrphans(cardEl) 只量卡片、fixOrphans(頁面) 只量該頁，
          選擇器互不重疊。 */
@@ -4234,6 +4242,14 @@
         '.arrow-ex .fit-line, .scale-ex .fit-line, ' +
         '.answer-chip, .dialogue .zh, .bubble-jp, .bubble-zh, ' +
         '.formula .fit-line, .conj-cell .fit-line, .conj-head, .conj-kind, ' +
+        /* 全類型補齊（Yu 2027-01-01：日文、解釋、翻譯都不孤行）：
+           標題／eyebrow、VS・三欄詞頭、禮貌階梯與心情說法、
+           方向箭頭說明、長音組別標籤、量表詞、單字格詞、
+           區塊標題與公式標籤——fit-line 縮到下限還換行時
+           末行孤行也量得到、修得到，同組照 data-group 一起調 */
+        '.title-zone .fit-line, .vs-word, .trio-word, .step-word, .mood-word, ' +
+        '.arrow-caption, .pair-label, .scale-word, .vocab-word, ' +
+        '.box-label, .formula-label, ' +
         /* 圖卡庫／熱力圖／設定頁說明文字；
            隱藏留言窗的出處框與說明同套（開啟時量，見 openMsgBox） */
         '.head-sub, .setting-panel > p, ' +
@@ -4321,7 +4337,21 @@
 
       function isOrphan(info) {
         return !!info && info.lines > 1 &&
-          (info.lastCount <= 2 || info.lastWidth < info.contentWidth * 0.18);
+          (info.lastCount <= 2 || info.lastWidth < info.contentWidth * 0.25);
+      }
+      /* 孤行輕重分數：消不乾淨時比較每個微調狀態，保留最輕的，
+         不整組回復原樣（同組欄位長度互相牽制時，回復只會把
+         原本的孤行全部留著）。行數比原來多也扣分。 */
+      function orphanPenalty(info, baseInfo) {
+        if (!info || info.lines <= 1) return 0;
+        var ratio = info.contentWidth ? info.lastWidth / info.contentWidth : 1;
+        var score = Math.max(0, 0.30 - ratio) * 10;
+        if (info.lastCount <= 2) score += 3 - info.lastCount;
+        if (info.early) score += 1;
+        if (baseInfo && info.lines > baseInfo.lines) {
+          score += 2 * (info.lines - baseInfo.lines);
+        }
+        return score;
       }
       function needsFix(info) {
         return isOrphan(info) || !!(info && info.early);
@@ -4410,11 +4440,13 @@
           });
           var inlineBase = members.map(function (el) { return el.style.fontSize; });
           var inlineBaseLS = members.map(function (el) { return el.style.letterSpacing; });
-          /* 字級下限：最多約 -8%，且不低於 data-min */
-          var floorScale = 0.92;
+          /* 字級下限：最多約 -12%；fit-line 已縮到 data-min 的
+             可再往下約 1px（同組一起，不一格大一格小），
+             不然卡在下限的例句／小故事日文消不掉孤行 */
+          var floorScale = 0.88;
           members.forEach(function (el, i) {
             var min = parseFloat(el.getAttribute('data-min') || '0');
-            if (min) floorScale = Math.max(floorScale, min / bases[i]);
+            if (min) floorScale = Math.max(floorScale, (min - 1) / bases[i]);
           });
           var avgBase = bases.reduce(function (a, b) { return a + b; }, 0) / bases.length;
 
@@ -4426,6 +4458,21 @@
           }
           function resolved() {
             return !members.map(textLineInfo).some(needsFix);
+          }
+          /* 每試一個狀態就記分數，消不乾淨時保留最輕的狀態 */
+          var basePenalty = infos.reduce(function (sum, info) {
+            return sum + orphanPenalty(info, info);
+          }, 0);
+          var best = { scale: 1, ls: 0, penalty: basePenalty };
+          function trackBest(step) {
+            var penalty = members.map(textLineInfo).reduce(
+              function (sum, info, i) {
+                return sum + orphanPenalty(info, infos[i]);
+              }, 0);
+            if (penalty < best.penalty - 0.001) {
+              best = { scale: step.scale, ls: step.ls, penalty: penalty };
+            }
+            return penalty;
           }
 
           var steps = [
@@ -4442,6 +4489,7 @@
           var ok = false;
           for (var s = 0; s < steps.length; s++) {
             apply(steps[s].scale, steps[s].ls);
+            trackBest(steps[s]);
             if (resolved()) { ok = true; break; }
           }
           if (!ok && infos.some(isOrphan)) {
@@ -4453,11 +4501,13 @@
             var expandSteps = [
               { scale: 1, ls: 0.01 }, { scale: 1, ls: 0.02 },
               { scale: 1, ls: 0.03 }, { scale: 1, ls: 0.04 },
-              { scale: 1, ls: 0.05 }, { scale: 1.01, ls: 0.05 },
-              { scale: 1.02, ls: 0.05 }, { scale: 1.03, ls: 0.05 }
+              { scale: 1, ls: 0.05 }, { scale: 1, ls: 0.06 },
+              { scale: 1.01, ls: 0.06 }, { scale: 1.02, ls: 0.06 },
+              { scale: 1.03, ls: 0.06 }, { scale: 1.04, ls: 0.06 }
             ];
             for (var e = 0; e < expandSteps.length; e++) {
               apply(expandSteps[e].scale, expandSteps[e].ls);
+              trackBest(expandSteps[e]);
               var expanded = members.map(textLineInfo);
               var linesKept = expanded.every(function (info, i) {
                 return !info || !infos[i] || info.lines <= infos[i].lines;
@@ -4465,24 +4515,11 @@
               if (linesKept && !expanded.some(needsFix)) { ok = true; break; }
             }
           }
-          if (!ok) {
-            /* 上限仍消不掉時，若縮小已讓孤行消失（末行從 1–2 字
-               改善到 3 字以上、只是沒少一行）或整組少了一行，
-               保留微調不回復；先回到縮小上限再判定（上面可能
-               試過放寬，停在放寬的狀態） */
-            apply(steps[steps.length - 1].scale, steps[steps.length - 1].ls);
-            var finalInfos = members.map(textLineInfo);
-            var hadShortLast = infos.some(function (info) {
-              return info && info.lines > 1 && info.lastCount <= 2;
-            });
-            var improved = finalInfos.every(function (info, i) {
-              return !info || info.lines <= infos[i].lines &&
-                (info.lines === 1 || info.lastCount >= 3);
-            });
-            var fewerLines = finalInfos.some(function (info, i) {
-              return info && infos[i] && info.lines < infos[i].lines;
-            }) && !finalInfos.some(isOrphan);
-            if ((hadShortLast && improved) || fewerLines) ok = true;
+          if (!ok && best.penalty < basePenalty - 0.001) {
+            /* 消不乾淨（同組長度互相牽制）也不回復原樣：
+               套用試過的狀態裡孤行最輕的那個 */
+            apply(best.scale, best.ls);
+            ok = true;
           }
           if (ok) {
             members.forEach(function (el, i) {
