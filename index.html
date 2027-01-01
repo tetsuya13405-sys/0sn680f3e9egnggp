@@ -2210,7 +2210,9 @@
             原字級自然滿行分段，不為了硬湊一行把字縮得太小。
          6) 說明與翻譯都白話、生活化——用台灣人平常講話的說法，
             不直譯腔、不用書面縮略詞（如「真懂」改「真的懂了」、
-            「我來把門打開」改「我來開門」）。
+            「我來把門打開」改「我來開門」）。解釋不要抽象
+            （套用全類型）：不用感覺還新鮮、那一刻這類講法，
+            直接講實際情況，如過幾天也能用、剛做完馬上說。
          7) VS 欄說明先縮短文案、2 行寫完——改白話時文案變長溢成
             3 行，先把文案改短回到 2 行，不縮字級、不手動斷行；
             左右兩欄說明行數一致，上下段對齊。
@@ -2235,8 +2237,9 @@
             本身（如 知っている／開ける）和重點這種兩字短詞，
             不包整段中文詞組。
          12) 說明強調不用引號——原來是這樣直接寫，不加引號；
-            說明文字裡強調用的中文引號一律拿掉直接寫，
-            只有小故事裡真正的對話才留引號。
+            說明文字裡強調用的中文引號一律拿掉直接寫。
+            例句引號一致（套用全類型）：單句例句不加引號，
+            只有一問一答／兩人對話才加引號，不要有的有、有的沒有。
          13) 孤行自動微調（JS，不靠人工猜手機字寬）——載入／切卡／
             換季／resize／字型載入後，fixOrphans() 逐字量測所有段落
             （mistake／一句話記住／小故事日文與翻譯／VS 說明／提醒／
@@ -3991,7 +3994,7 @@
         var bubbles = d.bubbles.map(function (b) {
           return '<div class="bubble ' + b.cls + '">' +
             '<span class="who">' + b.who + '</span>' +
-            '<span class="bubble-jp fit-line" data-min="12.5" data-group="bubble-jp">' + b.jp + '</span>' +
+            '<span class="bubble-jp fit-line" data-min="11.5" data-group="bubble-jp">' + b.jp + '</span>' +
             '<span class="bubble-zh fit-line" data-min="11.5" data-group="bubble-zh">' + b.zh + '</span>' +
           '</div>';
         }).join('');
@@ -6120,7 +6123,18 @@
       }
       function applyVersionVisuals() {
         var canopyImg = document.getElementById('canopyImg');
-        if (renderedVersion !== currentVersion) {
+        var leafLayer = document.getElementById('leafLayer');
+        /* 雲端卡還沒到、卡片是空的時候沒有樹冠／落葉節點：
+           這時不能標成已套用，否則卡片晚到畫出來後樹冠沒圖、
+           落葉沒建，要去設定頁重按季節才會出來（2027-01-01
+           留言）。節點還沒出現就先不標，卡片畫出來後再補套。 */
+        if (currentVersion !== 'none' && (!canopyImg || !leafLayer)) {
+          layoutCardSoon();
+          return;
+        }
+        var leavesMissing = currentVersion !== 'none' && leafLayer &&
+          !leafLayer.children.length;
+        if (renderedVersion !== currentVersion || leavesMissing) {
           if (currentVersion !== 'none' && canopyImg) {
             canopyImg.src = SEASONS[currentVersion].canopy;
           }
@@ -6162,8 +6176,9 @@
       }
       function syncCardOnShow() {
         if (renderedCard !== currentCard) renderCurrentCard();
-        if (renderedVersion !== currentVersion) applyVersionVisuals();
-        else layoutCardSoon();
+        /* 一律檢查：季節相同但樹冠／落葉節點是空的也要補，
+           節點完整時 applyVersionVisuals 不重建、不重啟動畫 */
+        applyVersionVisuals();
       }
       function applySeasonMode(mode) {
         seasonMode = mode;
@@ -7419,6 +7434,9 @@
           renderCurrentCard();
           updateTodayProgress();
         }
+        /* 卡片晚到才畫出來時，樹冠／落葉節點是剛建的空節點，
+           立刻補套目前季節，不等切頁或重按設定 */
+        if (isCardVisible()) applyVersionVisuals();
         /* 今日卡先畫出來；熱力圖／篩選／統計不在眼前，
            延到閒置時再畫，不擋點通知進來的第一眼 */
         var deferRest = function () {
