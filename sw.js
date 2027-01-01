@@ -11,12 +11,17 @@ var CARD_CACHE = 'nihongo-narai-cards';
 var APP_CACHE = 'nihongo-narai-app';
 
 function refreshAppShell() {
-  return fetch('./index.html', { cache: 'no-cache' }).then(function (res) {
-    if (!res.ok) return null;
-    return caches.open(APP_CACHE).then(function (cache) {
-      return cache.put('./index.html', res);
-    });
-  }).catch(function () {});
+  /* 加時間戳避開 GitHub Pages CDN 快取（max-age 約 10 分鐘）：
+     剛上傳就推播時，預抓不能抓到上一版存進手機，
+     不然點通知看到的還是舊版（2027-01-01 留言實例）。
+     存回快取仍用 './index.html' 這個鍵，開頁照常命中。 */
+  return fetch('./index.html?update=' + Date.now(), { cache: 'no-store' })
+    .then(function (res) {
+      if (!res.ok) return null;
+      return caches.open(APP_CACHE).then(function (cache) {
+        return cache.put('./index.html', res);
+      });
+    }).catch(function () {});
 }
 
 function prefetchCloudCards() {
@@ -78,10 +83,20 @@ self.addEventListener('push', function (event) {
 });
 self.addEventListener('notificationclick', function (event) {
   event.notification.close();
+  /* App 已開在背景時不能只 focus——那會停在舊版畫面，
+     更新看起來像沒生效。先 navigate 重新載入（讀推播
+     預抓進快取的新版），再 focus；navigate 不支援或
+     失敗就退回單純 focus。 */
   event.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true })
     .then(function (list) {
       for (var i = 0; i < list.length; i++) {
-        if ('focus' in list[i]) return list[i].focus();
+        var client = list[i];
+        if ('navigate' in client) {
+          return client.navigate('./').then(function (c) {
+            return (c || client).focus();
+          }).catch(function () { return client.focus(); });
+        }
+        if ('focus' in client) return client.focus();
       }
       return clients.openWindow('./');
     }));
