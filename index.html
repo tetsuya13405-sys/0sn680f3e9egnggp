@@ -833,7 +833,7 @@
         0%, 100% { transform: translate(-3px, 3px); }
         50% { transform: translate(4px, -4px); }
       }
-      /* 自由分類（長按圖卡 1 秒浮現類型氣泡，拖到想要的類型
+      /* 自由分類（長按圖卡插圖 1 秒浮現類型氣泡，拖到想要的類型
          上放開就改歸類）：不加任何實體按鈕，平常完全不出現。
          氣泡面板浮在長按位置附近（上方優先、放不下改下方，
          永遠夾在螢幕邊界內），手指不放開直接拖曳選擇，拖到
@@ -987,9 +987,9 @@
       /* 長按單字查意思（Yu 2027-01-02 留言）：圖卡上輕輕按住
          不懂的日文單字（漢字／片假名／平假名都算）約 0.45 秒，
          手指上方浮出小卡：單字＋讀音＋中文意思，放開就消失。
-         按住的位置查不到詞（插圖、中文、空白）不跳浮窗，
-         照常長按 1 秒自由分類；查到詞的那次按壓不觸發自由
-         分類，要改歸類按插圖或中文處長按。浮窗米白紙面、
+         按住的位置查不到詞（中文、空白）不跳浮窗，
+         也不觸發自由分類；查到詞的那次按壓不觸發自由
+         分類，要改歸類只有長按插圖 1 秒。浮窗米白紙面、
          季節線色邊框，比照自由分類／留言面板，不擋手勢。 */
       .word-gloss {
         position: fixed;
@@ -3502,7 +3502,7 @@
          座標拖曳開始算一次鎖定，露出只切 visibility（見 #underCard） -->
     <article class="card card-under" id="underCard" data-version="ginkgo" aria-hidden="true"></article>
 
-    <!-- 自由分類浮層：長按圖卡 1 秒才出現（平常 hidden、無實體按鈕），
+    <!-- 自由分類浮層：長按圖卡插圖 1 秒才出現（平常 hidden、無實體按鈕），
          類型氣泡由 JS 照圖卡庫類型的順序填入並保留這張卡的原類型那顆，
          目前類型與原類型都會標示出來，改錯可以拖回原類型；
          手指不放開拖到想要的氣泡上放開就改歸類，拖到外面放開不改 -->
@@ -5796,10 +5796,11 @@
             e.target && e.target.closest &&
             e.target.closest('#page-today, #page-card')) e.preventDefault();
       });
-      /* ── 自由分類：長按圖卡 1 秒改歸類（不加實體按鈕）──
+      /* ── 自由分類：長按圖卡插圖 1 秒改歸類（不加實體按鈕）──
          皮皮會自己想新類型產卡，Yu 若想把某張卡改歸到
-         別的類型，在圖卡任何地方（今日頁或圖卡庫點開的完整卡）
-         長按 1 秒，長按位置附近就浮現現有全部類型的氣泡
+         別的類型，只有按圖卡的插圖（今日頁或圖卡庫點開的
+         完整卡，Yu 2027-01-02 留言）長按 1 秒，長按位置
+         附近就浮現現有全部類型的氣泡
          （目前這張的類型標「目前」），手指不放開拖到想要的
          氣泡上、放開就改歸到該類型；拖到氣泡外放開、或中途
          取消（第二根手指／系統取消）就不改。
@@ -6108,9 +6109,14 @@
         if (pressState || swipeAnimating) return;
         if (currentPage !== 'today' && currentPage !== 'card') return;
         if (document.documentElement.dataset.hatchView === 'widget') return;
-        /* 只在圖卡本身上長按（卡片外邊距、導覽列不算） */
+        /* 只有按圖卡的插圖才觸發（Yu 2027-01-02 留言）：
+           插圖 img 本身 pointer-events:none，按壓落在
+           figure.illust 上；文字、中文、空白、卡片外邊距、
+           導覽列長按都不觸發自由分類。 */
         if (currentCard === null || currentCard === undefined) return;
-        if (!target || !cardEl.contains(target)) return;
+        if (!target || !target.closest) return;
+        var illustEl = target.closest('.illust');
+        if (!illustEl || !cardEl.contains(illustEl)) return;
         if (target.closest && target.closest('button, a, input, select, textarea')) return;
         var state = {
           id: id, kind: kind, startX: x, startY: y, x: x, y: y,
@@ -6219,9 +6225,10 @@
          蓋住按壓字的最長鍵（気がつく 蓋過 気、温めますか
          蓋過 か），所以按助詞查助詞、按詞查整詞。
          跟其他手勢不衝突：移動超過 10px 取消（斜滑／捲動
-         照常）；按住查不到詞（插圖、中文、空白）不跳浮窗，
-         自由分類的 1 秒計時照常跑；查到詞的那次按壓取消
-         自由分類與斜滑判定，改歸類改按插圖或中文處長按。
+         照常）；按住查不到詞（中文、空白）不跳浮窗；
+         插圖不查詞（beginGlossPress 直接跳過），長按插圖
+         1 秒自由分類照常；查到詞的那次按壓取消斜滑判定，
+         要改歸類只有長按插圖。
          連點兩下留言不受影響（按住超過 400ms 不算快點）。 */
       var WORD_GLOSS_BASE = {
         'は': '話題標記（說到…）', 'が': '主詞標記',
@@ -6487,7 +6494,7 @@
         var index = glossPressIndex(map, state.x, state.y, state.target);
         var match = glossMatch(map, dict, keys, index,
           card.glossHide || []);
-        if (!match) { glossState = null; return; } /* 查不到：自由分類照常 */
+        if (!match) { glossState = null; return; } /* 查不到：不跳浮窗 */
         state.active = true;
         cancelReclassifyPress();
         swipeState = null;
@@ -6500,6 +6507,9 @@
         if (document.documentElement.dataset.hatchView === 'widget') return;
         if (currentCard === null || currentCard === undefined) return;
         if (!target || !cardEl.contains(target)) return;
+        /* 插圖不查詞：長按插圖是自由分類，查詞不能搶
+           （caret 可能落到插圖旁邊的文字） */
+        if (target.closest && target.closest('.illust')) return;
         if (target.closest && target.closest('button, a, input, select, textarea')) return;
         if (typeof msgLayer !== 'undefined' && msgLayer && !msgLayer.hidden) return;
         var state = {
