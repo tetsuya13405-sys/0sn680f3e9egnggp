@@ -72,8 +72,19 @@ self.addEventListener('push', function (event) {
   } catch (e) {
     try { if (event.data) body = event.data.text() || body; } catch (e2) {}
   }
-  /* 卡片＋App 本體都抓進手機才跳通知，點開不用等下載 */
-  event.waitUntil(Promise.all([prefetchCloudCards(), refreshAppShell()])
+  /* 卡片＋App 本體都抓進手機才跳通知，點開不用等下載。
+     圖示徽章（Yu 2027-01-02 留言）：通知跳出的同時在主畫面
+     「日本語習い」圖示右上角設紅色 1，跟 Muse 圖示上一樣；
+     開 App（index.html）或點通知就清掉。徽章是另外的 API，
+     showNotification 的 badge 只是 Android 狀態列小圖示，
+     iPhone 上不會自己出現數字。設不起來不擋通知。 */
+  var setBadge = Promise.resolve();
+  try {
+    if (self.navigator && self.navigator.setAppBadge) {
+      setBadge = self.navigator.setAppBadge(1).catch(function () {});
+    }
+  } catch (e) { /* 不支援徽章照常跳通知 */ }
+  event.waitUntil(Promise.all([prefetchCloudCards(), refreshAppShell(), setBadge])
     .then(function () {
       return self.registration.showNotification(body, {
         icon: 'icon-180.png',
@@ -83,6 +94,12 @@ self.addEventListener('push', function (event) {
 });
 self.addEventListener('notificationclick', function (event) {
   event.notification.close();
+  /* 點了通知，圖示上的紅色 1 一起清掉（開 App 也會再清一次） */
+  try {
+    if (self.navigator && self.navigator.clearAppBadge) {
+      self.navigator.clearAppBadge().catch(function () {});
+    }
+  } catch (e) { /* 清不掉等開 App 再清 */ }
   /* App 已開在背景時不能只 focus——那會停在舊版畫面，
      更新看起來像沒生效。先 navigate 重新載入（讀推播
      預抓進快取的新版），再 focus；navigate 不支援或

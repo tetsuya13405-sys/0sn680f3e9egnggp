@@ -984,6 +984,58 @@
         pointer-events: none;
       }
       .reclassify-toast.show { opacity: 1; transform: translate(-50%, 0); }
+      /* 長按單字查意思（Yu 2027-01-02 留言）：圖卡上輕輕按住
+         不懂的日文單字（漢字／片假名／平假名都算）約 0.45 秒，
+         手指上方浮出小卡：單字＋讀音＋中文意思，放開就消失。
+         按住的位置查不到詞（插圖、中文、空白）不跳浮窗，
+         照常長按 1 秒自由分類；查到詞的那次按壓不觸發自由
+         分類，要改歸類按插圖或中文處長按。浮窗米白紙面、
+         季節線色邊框，比照自由分類／留言面板，不擋手勢。 */
+      .word-gloss {
+        position: fixed;
+        z-index: 96;
+        max-width: min(280px, calc(100vw - 20px));
+        padding: 10px 14px 11px;
+        border: 1.5px solid rgba(var(--season-line-rgb), 0.55);
+        border-radius: 16px;
+        background: #fffdf6;
+        color: #3d3326;
+        box-shadow: 0 12px 28px rgba(var(--season-shadow-rgb), 0.30);
+        pointer-events: none;
+      }
+      .word-gloss[hidden] { display: none; }
+      .word-gloss .wg-word {
+        font-family: var(--font-title);
+        font-size: 21px;
+        font-weight: 700;
+        line-height: 1.25;
+      }
+      .word-gloss .wg-reading {
+        margin-left: 8px;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #776a4e;
+      }
+      .word-gloss .wg-zh {
+        margin-top: 3px;
+        font-size: 16px;
+        font-weight: 700;
+        line-height: 1.45;
+      }
+      /* 被查的那個詞在卡面上標起來，知道查到的是哪個詞 */
+      .word-gloss-mark {
+        position: fixed;
+        inset: 0;
+        z-index: 94;
+        pointer-events: none;
+      }
+      .word-gloss-mark[hidden] { display: none; }
+      .word-gloss-mark i {
+        position: absolute;
+        border-radius: 4px;
+        background: rgba(180, 85, 45, 0.20);
+        box-shadow: inset 0 -2px 0 rgba(180, 85, 45, 0.75);
+      }
       /* 長按觸發後鎖定：不換頁、不捲動，只拖曳選類型 */
       body.reclassifying { cursor: grabbing; }
       body.reclassifying .app-shell,
@@ -3463,6 +3515,11 @@
     </div>
     <p class="reclassify-toast" id="reclassifyToast" aria-live="polite"></p>
 
+    <!-- 長按單字查意思的浮窗與標記（平常 hidden，按住日文
+         單字約 0.45 秒才浮出，放開消失，見 wordGloss 模組） -->
+    <div class="word-gloss-mark" id="wordGlossMark" hidden aria-hidden="true"></div>
+    <div class="word-gloss" id="wordGloss" hidden aria-live="polite"></div>
+
     <!-- 隱藏留言窗口：任何地方連續點兩下浮出（半透明遮罩＋
          浮在連點附近的漸層面板，不另外開一整頁），平常
          hidden、無實體按鈕；留言自動附上正在看的那張卡或
@@ -3731,6 +3788,8 @@
            mood／mistake）, illustration, illustrationAlt,
            …該版型欄位,
            layouts: { 目標類型: { type: 版型鍵, title, … } },
+           gloss: { 卡面寫法: '讀音｜中文意思' 或 '中文意思' }
+             長按查詞用，含 layouts 裡出現的詞，產卡必備，
            meta: { type: 類型名, level: 'N4'|'N3',
                    source: 'original'（主題池不寫） } }
          layouts 是自由分類改歸類時換成目標類型標準排版
@@ -5937,7 +5996,7 @@
             if (key !== 'id' && key !== 'producedAt' &&
                 key !== 'name' && key !== 'nameHtml' &&
                 key !== 'illustration' && key !== 'illustrationAlt' &&
-                key !== 'layouts' && key !== 'meta' &&
+                key !== 'layouts' && key !== 'meta' && key !== 'gloss' &&
                 !(key in original)) delete d[key];
           });
           Object.keys(original).forEach(function (key) {
@@ -5953,7 +6012,7 @@
             if (key !== 'id' && key !== 'producedAt' &&
                 key !== 'name' && key !== 'nameHtml' &&
                 key !== 'illustration' && key !== 'illustrationAlt' &&
-                key !== 'layouts' && key !== 'meta') {
+                key !== 'layouts' && key !== 'meta' && key !== 'gloss') {
               snapshot[key] = d[key];
             }
           });
@@ -6142,6 +6201,357 @@
         endReclassifyPress(e.pointerId, 'mouse', e.clientX, e.clientY, true);
       });
       window.addEventListener('blur', cancelReclassifyPress);
+
+      /* ── 長按單字查意思（Yu 2027-01-02 留言）──
+         圖卡上輕輕按住不懂的日文單字（漢字／片假名／平假名
+         都算）約 0.45 秒，手指上方浮出單字＋讀音＋中文意思，
+         卡面上把那個詞標起來，放開消失。詞彙來源：每張卡
+         產卡時備好的 gloss（鍵＝卡面實際寫法，活用形照卡面，
+         含改歸類 layouts 的詞，意思照這張卡的情境）＋下面
+         基礎詞表（助詞、禮貌尾巴、常用詞）。按壓位置以
+         caretRangeFromPoint 定字，往左右擴成日文片段，取
+         蓋住按壓字的最長鍵（気がつく 蓋過 気、温めますか
+         蓋過 か），所以按助詞查助詞、按詞查整詞。
+         跟其他手勢不衝突：移動超過 10px 取消（斜滑／捲動
+         照常）；按住查不到詞（插圖、中文、空白）不跳浮窗，
+         自由分類的 1 秒計時照常跑；查到詞的那次按壓取消
+         自由分類與斜滑判定，改歸類改按插圖或中文處長按。
+         連點兩下留言不受影響（按住超過 400ms 不算快點）。 */
+      var WORD_GLOSS_BASE = {
+        'は': '話題標記（說到…）', 'が': '主詞標記',
+        'を': '受詞標記', 'に': '在／到／給（方向、時間、對象）',
+        'へ': '朝向、到', 'で': '在（場所）／用（工具、方法）',
+        'と': '和、跟', 'も': '也', 'の': '的',
+        'か': '嗎（疑問）', 'ね': '呢（確認、共感）', 'よ': '喔（提醒）',
+        'から': '從、因為', 'まで': '到、直到', 'より': '比',
+        'けど': '但是', 'ので': '因為', 'のに': '明明…卻',
+        'だけ': '只', 'しか': '只有（後面接否定）',
+        'ほど': '程度、越…越', 'くらい': '大約、程度',
+        'など': '等等', 'や': '和、或（列舉）', 'し': '而且、又',
+        'って': '是說、聽說', 'たら': '如果、等…之後',
+        'れば': '如果', 'なら': '如果是', 'ても': '即使',
+        'たい': '想', 'たくない': '不想',
+        'ます': '禮貌說法', 'ました': '禮貌過去式',
+        'ません': '禮貌否定', 'ませんでした': '禮貌過去否定',
+        'です': '是', 'でした': '是（過去）', 'ください': '請',
+        'ない': '不、沒有', 'なかった': '沒有（過去）',
+        'ている': '正在、一直',
+        'て形': 'てけい｜て形（接下一個動作）',
+        'た形': 'たけい｜た形（過去形）',
+        '動詞': 'どうし｜動詞', '形': 'けい｜形（變化形式）',
+        '言葉': 'ことば｜話、詞彙',
+        '手帳メモ': 'てちょうメモ｜手帳筆記', 'メモ': '筆記',
+        '手帳': 'てちょう｜手帳',
+        '今日': 'きょう｜今天', '明日': 'あした｜明天',
+        '昨日': 'きのう｜昨天', '今': 'いま｜現在',
+        'ここ': '這裡', 'そこ': '那裡', 'あそこ': '那邊（遠）',
+        'どこ': '哪裡', 'だれ': '誰', 'なに': '什麼', '何': 'なに｜什麼',
+        'いつ': '什麼時候', 'どう': '怎麼樣', 'どうして': '為什麼',
+        'ありがとう': '謝謝', 'すみません': '不好意思',
+        'お願いします': 'おねがいします｜麻煩您了、拜託',
+        'はい': '是、好的', 'いいえ': '不、不用',
+        '大丈夫': 'だいじょうぶ｜沒事、不用、可以',
+        'つ': '個（數東西的量詞）', '時': 'じ｜點（幾點）',
+        '円': 'えん｜日圓', 'さま': '様（禮貌稱呼）',
+        'さん': '先生、小姐（稱呼）', 'お': '禮貌前綴',
+        'うん': '嗯', 'だ': '是（口語）', 'あ': '啊'
+      };
+      var wordGlossEl = document.getElementById('wordGloss');
+      var wordGlossMarkEl = document.getElementById('wordGlossMark');
+      var glossState = null; /* {id,kind,startX,startY,x,y,timer,active,cardIndex} */
+      function glossIsJapanese(ch) {
+        return /[\u3040-\u309f\u30a0-\u30fa\u30fc-\u30ff\u4e00-\u9fff\u3005\u30f6]/.test(ch);
+      }
+      function glossEscape(text) {
+        return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
+      /* 整張卡的純文字地圖：跳過 ruby 注音（rt）與樹冠／落葉，
+         欄位之間插換行當片段邊界；每個字元對回文字節點，
+         標記被查的詞與定按壓字都靠這張地圖。 */
+      function glossTextMap() {
+        var text = '';
+        var segments = [];
+        var rubyStarts = [];
+        var walker = document.createTreeWalker(cardEl, NodeFilter.SHOW_TEXT, {
+          acceptNode: function (node) {
+            var p = node.parentElement;
+            if (!p || !node.nodeValue) return NodeFilter.FILTER_REJECT;
+            if (p.closest('rt, script, style, .canopy, #leafLayer, .leaf-layer')) {
+              return NodeFilter.FILTER_REJECT;
+            }
+            return NodeFilter.FILTER_ACCEPT;
+          }
+        });
+        var lastBlock = null;
+        var node;
+        while ((node = walker.nextNode())) {
+          var block = node.parentElement.closest(
+            'p,h1,h2,h3,h4,li,div,section,figure,article,td,th,button') || cardEl;
+          if (lastBlock && block !== lastBlock) text += '\n';
+          lastBlock = block;
+          var start = text.length;
+          segments.push({ node: node, start: start, end: start + node.nodeValue.length });
+          text += node.nodeValue;
+          var ruby = node.parentElement.closest('ruby');
+          if (ruby && !rubyStarts.some(function (r) { return r.el === ruby; })) {
+            rubyStarts.push({ el: ruby, start: start });
+          }
+        }
+        return { text: text, segments: segments, rubyStarts: rubyStarts };
+      }
+      function glossIndexToPoint(map, index) {
+        for (var i = 0; i < map.segments.length; i++) {
+          var seg = map.segments[i];
+          if (index >= seg.start && index <= seg.end) {
+            return { node: seg.node, offset: index - seg.start };
+          }
+        }
+        return null;
+      }
+      function glossCharRect(map, index) {
+        var a = glossIndexToPoint(map, index);
+        var b = glossIndexToPoint(map, index + 1);
+        if (!a || !b) return null;
+        try {
+          var range = document.createRange();
+          range.setStart(a.node, a.offset);
+          range.setEnd(b.node, b.offset);
+          var rects = range.getClientRects();
+          return rects.length ? rects[0] : null;
+        } catch (e) { return null; }
+      }
+      /* 按壓點落在哪個字：caret 給的是字與字之間的縫，
+         前後兩字取中心離手指近的那個；按在注音上算按漢字本體。 */
+      function glossPressIndex(map, x, y, target) {
+        var node = null;
+        var offset = 0;
+        if (document.caretRangeFromPoint) {
+          var r = document.caretRangeFromPoint(x, y);
+          if (r) { node = r.startContainer; offset = r.startOffset; }
+        } else if (document.caretPositionFromPoint) {
+          var pos = document.caretPositionFromPoint(x, y);
+          if (pos) { node = pos.offsetNode; offset = pos.offset; }
+        }
+        var caret = -1;
+        if (node && node.nodeType === 3 && node.parentElement) {
+          if (node.parentElement.closest('rt')) {
+            var ruby = node.parentElement.closest('ruby');
+            for (var i = 0; i < map.rubyStarts.length; i++) {
+              if (map.rubyStarts[i].el === ruby) return map.rubyStarts[i].start;
+            }
+            return -1;
+          }
+          for (var j = 0; j < map.segments.length; j++) {
+            if (map.segments[j].node === node) {
+              caret = map.segments[j].start +
+                Math.min(offset, node.nodeValue.length);
+              break;
+            }
+          }
+        }
+        if (caret === -1 && target && target.closest) {
+          var rubyEl = target.closest('ruby');
+          if (rubyEl) {
+            for (var k = 0; k < map.rubyStarts.length; k++) {
+              if (map.rubyStarts[k].el === rubyEl) return map.rubyStarts[k].start;
+            }
+          }
+          return -1;
+        }
+        var before = caret - 1;
+        var after = caret;
+        var hasBefore = before >= 0 && glossIsJapanese(map.text[before]);
+        var hasAfter = after < map.text.length && glossIsJapanese(map.text[after]);
+        if (hasBefore && hasAfter) {
+          var rb = glossCharRect(map, before);
+          var ra = glossCharRect(map, after);
+          if (rb && ra) {
+            return Math.abs(x - (rb.left + rb.width / 2)) <=
+              Math.abs(x - (ra.left + ra.width / 2)) ? before : after;
+          }
+          return after;
+        }
+        if (hasBefore) return before;
+        if (hasAfter) return after;
+        return -1;
+      }
+      /* 蓋住按壓字的最長鍵就是查到的詞 */
+      function glossMatch(map, dict, keys, index) {
+        if (index < 0 || index >= map.text.length ||
+            !glossIsJapanese(map.text[index])) return null;
+        var start = index;
+        var end = index + 1;
+        while (start > 0 && glossIsJapanese(map.text[start - 1])) start--;
+        while (end < map.text.length && glossIsJapanese(map.text[end])) end++;
+        var run = map.text.slice(start, end);
+        var rel = index - start;
+        var best = null;
+        keys.forEach(function (key) {
+          var at = run.indexOf(key);
+          while (at !== -1) {
+            if (at <= rel && rel < at + key.length &&
+                (!best || key.length > best.word.length)) {
+              best = { word: key, start: start + at, end: start + at + key.length,
+                value: dict[key] };
+            }
+            at = run.indexOf(key, at + 1);
+          }
+        });
+        return best;
+      }
+      function showWordGloss(state, map, match) {
+        var parts = String(match.value).split('｜');
+        var reading = parts.length > 1 ? parts[0] : '';
+        var zh = parts.length > 1 ? parts.slice(1).join('｜') : parts[0];
+        wordGlossEl.innerHTML =
+          '<span class="wg-word">' + glossEscape(match.word) + '</span>' +
+          (reading ? '<span class="wg-reading">' + glossEscape(reading) + '</span>' : '') +
+          '<div class="wg-zh">' + glossEscape(zh) + '</div>';
+        wordGlossEl.hidden = false;
+        /* 浮在手指上方（不被手指遮住），上方放不下改下方，
+           左右夾進螢幕邊界內，比照自由分類面板定位 */
+        var margin = 10;
+        var w = wordGlossEl.offsetWidth;
+        var h = wordGlossEl.offsetHeight;
+        var left = Math.max(margin, Math.min(state.x - w / 2,
+          window.innerWidth - w - margin));
+        var top = state.y - h - 22;
+        if (top < margin) top = Math.min(state.y + 30, window.innerHeight - h - margin);
+        wordGlossEl.style.left = Math.round(left) + 'px';
+        wordGlossEl.style.top = Math.round(top) + 'px';
+        /* 卡面上標出查到的詞（注音的小字矩形不標） */
+        var a = glossIndexToPoint(map, match.start);
+        var b = glossIndexToPoint(map, match.end);
+        var marks = '';
+        if (a && b) {
+          try {
+            var range = document.createRange();
+            range.setStart(a.node, a.offset);
+            range.setEnd(b.node, b.offset);
+            var rects = range.getClientRects();
+            for (var i = 0; i < rects.length; i++) {
+              var r = rects[i];
+              if (r.height < 9 || r.width < 2) continue;
+              marks += '<i style="left:' + Math.round(r.left - 1) + 'px;top:' +
+                Math.round(r.top - 1) + 'px;width:' + Math.round(r.width + 2) +
+                'px;height:' + Math.round(r.height + 2) + 'px"></i>';
+            }
+          } catch (e) { marks = ''; }
+        }
+        wordGlossMarkEl.innerHTML = marks;
+        wordGlossMarkEl.hidden = !marks;
+      }
+      function hideWordGloss() {
+        wordGlossEl.hidden = true;
+        wordGlossMarkEl.hidden = true;
+        wordGlossMarkEl.innerHTML = '';
+      }
+      function activateGloss(state) {
+        if (glossState !== state) return;
+        if ((currentPage !== 'today' && currentPage !== 'card') ||
+            state.cardIndex !== currentCard || swipeAnimating ||
+            (pressState && pressState.active)) {
+          glossState = null;
+          return;
+        }
+        var card = CARDS[state.cardIndex] || {};
+        var dict = {};
+        Object.keys(WORD_GLOSS_BASE).forEach(function (k) { dict[k] = WORD_GLOSS_BASE[k]; });
+        if (card.gloss) {
+          Object.keys(card.gloss).forEach(function (k) { dict[k] = card.gloss[k]; });
+        }
+        var keys = Object.keys(dict).sort(function (a, b) { return b.length - a.length; });
+        var map = glossTextMap();
+        var index = glossPressIndex(map, state.x, state.y, state.target);
+        var match = glossMatch(map, dict, keys, index);
+        if (!match) { glossState = null; return; } /* 查不到：自由分類照常 */
+        state.active = true;
+        cancelReclassifyPress();
+        swipeState = null;
+        showWordGloss(state, map, match);
+        if (navigator.vibrate) navigator.vibrate(10);
+      }
+      function beginGlossPress(id, kind, x, y, target) {
+        if (glossState || swipeAnimating) return;
+        if (currentPage !== 'today' && currentPage !== 'card') return;
+        if (document.documentElement.dataset.hatchView === 'widget') return;
+        if (currentCard === null || currentCard === undefined) return;
+        if (!target || !cardEl.contains(target)) return;
+        if (target.closest && target.closest('button, a, input, select, textarea')) return;
+        if (typeof msgLayer !== 'undefined' && msgLayer && !msgLayer.hidden) return;
+        var state = {
+          id: id, kind: kind, startX: x, startY: y, x: x, y: y,
+          target: target, cardIndex: currentCard, active: false, timer: null
+        };
+        state.timer = setTimeout(function () { activateGloss(state); }, 450);
+        glossState = state;
+      }
+      function moveGlossPress(id, kind, x, y) {
+        var state = glossState;
+        if (!state || state.id !== id || state.kind !== kind) return false;
+        state.x = x;
+        state.y = y;
+        if (!state.active) {
+          if (Math.hypot(x - state.startX, y - state.startY) > 10) {
+            clearTimeout(state.timer);
+            glossState = null;
+          }
+          return false;
+        }
+        return true; /* 浮窗顯示中：擋捲動接管，放開才消失 */
+      }
+      function endGlossPress(id, kind) {
+        var state = glossState;
+        if (!state || state.id !== id || state.kind !== kind) return;
+        clearTimeout(state.timer);
+        glossState = null;
+        if (state.active) hideWordGloss();
+      }
+      function cancelGlossPress() {
+        if (!glossState) return;
+        clearTimeout(glossState.timer);
+        if (glossState.active) hideWordGloss();
+        glossState = null;
+      }
+      window.addEventListener('touchstart', function (e) {
+        if (e.touches.length > 1) { cancelGlossPress(); return; }
+        var t = e.changedTouches[0];
+        beginGlossPress(t.identifier, 'touch', t.clientX, t.clientY, e.target);
+      }, { passive: true });
+      window.addEventListener('touchmove', function (e) {
+        if (!glossState || glossState.kind !== 'touch') return;
+        var t = findTouch(e.changedTouches, glossState.id);
+        if (!t) return;
+        if (moveGlossPress(glossState.id, 'touch', t.clientX, t.clientY)) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+      window.addEventListener('touchend', function (e) {
+        if (!glossState || glossState.kind !== 'touch') return;
+        var t = findTouch(e.changedTouches, glossState.id);
+        if (t) endGlossPress(glossState.id, 'touch');
+      }, { passive: true });
+      window.addEventListener('touchcancel', function (e) {
+        if (!glossState || glossState.kind !== 'touch') return;
+        var t = findTouch(e.changedTouches, glossState.id);
+        if (t) endGlossPress(glossState.id, 'touch');
+      }, { passive: true });
+      window.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'touch') return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        beginGlossPress(e.pointerId, 'mouse', e.clientX, e.clientY, e.target);
+      });
+      window.addEventListener('pointermove', function (e) {
+        moveGlossPress(e.pointerId, 'mouse', e.clientX, e.clientY);
+      });
+      window.addEventListener('pointerup', function (e) {
+        endGlossPress(e.pointerId, 'mouse');
+      });
+      window.addEventListener('pointercancel', function (e) {
+        endGlossPress(e.pointerId, 'mouse');
+      });
+      window.addEventListener('blur', cancelGlossPress);
       /* 鍵盤左右方向鍵也可以換頁（滑鼠／觸控之外留一條路） */
       document.addEventListener('keydown', function (e) {
         if (currentPage !== 'today' || swipeAnimating || swipeState ||
@@ -7603,6 +8013,22 @@
         }
         layoutWhenFontsReady();
       })();
+      /* 圖示徽章（Yu 2027-01-02 留言）：推播到手機時 sw.js 在
+         「日本語習い」圖示右上角設紅色 1（跟 Muse 圖示上一樣），
+         開 App 就清掉，下次推播再出現。只在主畫面 Web App 上
+         有這個 API，查不到就跳過、不影響開頁。 */
+      function clearAppBadge() {
+        try {
+          if (navigator.clearAppBadge) {
+            var p = navigator.clearAppBadge();
+            if (p && p.catch) p.catch(function () {});
+          }
+        } catch (e) { /* 不支援徽章的環境照常開 App */ }
+      }
+      clearAppBadge();
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) clearAppBadge();
+      });
       loadCloudCards();
     </script>
   </body>
