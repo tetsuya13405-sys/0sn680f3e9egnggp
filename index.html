@@ -3789,7 +3789,10 @@
            …該版型欄位,
            layouts: { 目標類型: { type: 版型鍵, title, … } },
            gloss: { 卡面寫法: '讀音｜中文意思' 或 '中文意思' }
-             長按查詞用，含 layouts 裡出現的詞，產卡必備，
+             長按查詞用（原類型那一面），產卡必備，
+           glossLayouts: { 類型名: { gloss, glossHide } }
+             每一面（原類型＋每個 layout）各自一份查詞表：
+             那一面有說明的詞不顯示、沒說明的都要能按，
            meta: { type: 類型名, level: 'N4'|'N3',
                    source: 'original'（主題池不寫） } }
          layouts 是自由分類改歸類時換成目標類型標準排版
@@ -5999,11 +6002,14 @@
                 key !== 'illustration' && key !== 'illustrationAlt' &&
                 key !== 'layouts' && key !== 'meta' && key !== 'gloss' &&
                 key !== 'glossHide' &&
+                key !== 'glossLayouts' &&
+                key !== 'glossFaceType' &&
                 !(key in original)) delete d[key];
           });
           Object.keys(original).forEach(function (key) {
             d[key] = original[key];
           });
+          d.glossFaceType = meta.originalType;
           return 'original';
         }
         var layout = d.layouts && d.layouts[newType];
@@ -6015,7 +6021,9 @@
                 key !== 'name' && key !== 'nameHtml' &&
                 key !== 'illustration' && key !== 'illustrationAlt' &&
                 key !== 'layouts' && key !== 'meta' && key !== 'gloss' &&
-                key !== 'glossHide') {
+                key !== 'glossHide' &&
+                key !== 'glossLayouts' &&
+                key !== 'glossFaceType') {
               snapshot[key] = d[key];
             }
           });
@@ -6027,6 +6035,7 @@
         Object.keys(layout).forEach(function (key) {
           d[key] = layout[key];
         });
+        d.glossFaceType = newType;
         return 'layout';
       }
       /* 開頁時把保存的改歸類套回來（類型＋排版） */
@@ -6217,10 +6226,14 @@
          產卡時備好的 gloss（鍵＝卡面實際寫法，活用形照卡面，
          含改歸類 layouts 的詞，意思照這張卡的情境）＋下面
          基礎詞表（助詞、禮貌尾巴、常用詞）。只顯示圖卡
-         沒有說明的詞（Yu 2027-01-02 修正）：卡上已說明的
-         主詞／格子詞不收進 gloss，並列在 glossHide 擋住
-         基礎詞表與子詞（大丈夫、に／で、気 這類），按了
-         不跳浮窗。按壓位置以
+         沒有說明的詞（Yu 2027-01-02 修正）：以目前看得到
+         的那一面為準（同日再修正：主題沒講到的詞都要能
+         按）——那一面已說明的主詞／格子詞不收進 gloss，
+         並列在 glossHide 擋住基礎詞表與子詞（大丈夫、
+         に／で、気 這類），按了不跳浮窗；只在改歸類
+         另一面才說明的詞，在這一面照常顯示。每一面一份
+         glossLayouts（鍵＝目前類型），沒有的舊卡退回
+         gloss／glossHide。按壓位置以
          caretRangeFromPoint 定字，往左右擴成日文片段，取
          蓋住按壓字的最長鍵（気がつく 蓋過 気、温めますか
          蓋過 か），所以按助詞查助詞、按詞查整詞。
@@ -6484,16 +6497,24 @@
           return;
         }
         var card = CARDS[state.cardIndex] || {};
+        /* 查詞表照目前這一面選：glossLayouts 以目前類型為鍵，
+           改歸類換排版就換一份；沒有 glossLayouts 的舊卡
+           用原本的 gloss／glossHide */
+        var faceType = card.glossFaceType ||
+          (CARD_META[state.cardIndex] &&
+            CARD_META[state.cardIndex].type);
+        var face = (card.glossLayouts && faceType &&
+          card.glossLayouts[faceType]) || null;
+        var faceGloss = face ? (face.gloss || {}) : (card.gloss || {});
+        var faceHide = face ? (face.glossHide || []) :
+          (card.glossHide || []);
         var dict = {};
         Object.keys(WORD_GLOSS_BASE).forEach(function (k) { dict[k] = WORD_GLOSS_BASE[k]; });
-        if (card.gloss) {
-          Object.keys(card.gloss).forEach(function (k) { dict[k] = card.gloss[k]; });
-        }
+        Object.keys(faceGloss).forEach(function (k) { dict[k] = faceGloss[k]; });
         var keys = Object.keys(dict).sort(function (a, b) { return b.length - a.length; });
         var map = glossTextMap();
         var index = glossPressIndex(map, state.x, state.y, state.target);
-        var match = glossMatch(map, dict, keys, index,
-          card.glossHide || []);
+        var match = glossMatch(map, dict, keys, index, faceHide);
         if (!match) { glossState = null; return; } /* 查不到：不跳浮窗 */
         state.active = true;
         cancelReclassifyPress();
