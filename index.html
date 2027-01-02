@@ -5997,6 +5997,7 @@
                 key !== 'name' && key !== 'nameHtml' &&
                 key !== 'illustration' && key !== 'illustrationAlt' &&
                 key !== 'layouts' && key !== 'meta' && key !== 'gloss' &&
+                key !== 'glossHide' &&
                 !(key in original)) delete d[key];
           });
           Object.keys(original).forEach(function (key) {
@@ -6012,7 +6013,8 @@
             if (key !== 'id' && key !== 'producedAt' &&
                 key !== 'name' && key !== 'nameHtml' &&
                 key !== 'illustration' && key !== 'illustrationAlt' &&
-                key !== 'layouts' && key !== 'meta' && key !== 'gloss') {
+                key !== 'layouts' && key !== 'meta' && key !== 'gloss' &&
+                key !== 'glossHide') {
               snapshot[key] = d[key];
             }
           });
@@ -6208,7 +6210,11 @@
          卡面上把那個詞標起來，放開消失。詞彙來源：每張卡
          產卡時備好的 gloss（鍵＝卡面實際寫法，活用形照卡面，
          含改歸類 layouts 的詞，意思照這張卡的情境）＋下面
-         基礎詞表（助詞、禮貌尾巴、常用詞）。按壓位置以
+         基礎詞表（助詞、禮貌尾巴、常用詞）。只顯示圖卡
+         沒有說明的詞（Yu 2027-01-02 修正）：卡上已說明的
+         主詞／格子詞不收進 gloss，並列在 glossHide 擋住
+         基礎詞表與子詞（大丈夫、に／で、気 這類），按了
+         不跳浮窗。按壓位置以
          caretRangeFromPoint 定字，往左右擴成日文片段，取
          蓋住按壓字的最長鍵（気がつく 蓋過 気、温めますか
          蓋過 か），所以按助詞查助詞、按詞查整詞。
@@ -6376,8 +6382,11 @@
         if (hasAfter) return after;
         return -1;
       }
-      /* 蓋住按壓字的最長鍵就是查到的詞 */
-      function glossMatch(map, dict, keys, index) {
+      /* 蓋住按壓字的最長鍵就是查到的詞；glossHide 是卡上
+         已說明的詞，蓋住按壓字的 hide 鍵不短於查到的詞時
+         不顯示（擋基礎詞表與子詞 fallback），比 hide 長的
+         未說明片語照常顯示（変更できますか 蓋過 変更）。 */
+      function glossMatch(map, dict, keys, index, hideKeys) {
         if (index < 0 || index >= map.text.length ||
             !glossIsJapanese(map.text[index])) return null;
         var start = index;
@@ -6398,6 +6407,18 @@
             at = run.indexOf(key, at + 1);
           }
         });
+        if (best && hideKeys) {
+          var blocked = hideKeys.some(function (key) {
+            var at = run.indexOf(key);
+            while (at !== -1) {
+              if (at <= rel && rel < at + key.length &&
+                  key.length >= best.word.length) return true;
+              at = run.indexOf(key, at + 1);
+            }
+            return false;
+          });
+          if (blocked) return null;
+        }
         return best;
       }
       function showWordGloss(state, map, match) {
@@ -6464,7 +6485,8 @@
         var keys = Object.keys(dict).sort(function (a, b) { return b.length - a.length; });
         var map = glossTextMap();
         var index = glossPressIndex(map, state.x, state.y, state.target);
-        var match = glossMatch(map, dict, keys, index);
+        var match = glossMatch(map, dict, keys, index,
+          card.glossHide || []);
         if (!match) { glossState = null; return; } /* 查不到：自由分類照常 */
         state.active = true;
         cancelReclassifyPress();
